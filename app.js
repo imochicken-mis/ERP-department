@@ -209,6 +209,7 @@ function getDocsCached_() {
     '🚨': '<path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4M12 17h.01"/>',
     '📄': '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
     '⚙️': '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m8.5 10 2.2 2.2L15.5 7.5"/>',
+    '🔧': '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
     '🧭': '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/>',
     '📝': '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z"/><path d="M13.5 6.5l3 3M14 20h6"/>',
     '🐞': '<rect x="7" y="8" width="10" height="12" rx="5"/><path d="M9 8a3 3 0 0 1 6 0M12 12v8M3 13h4M17 13h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2"/>',
@@ -858,7 +859,7 @@ function getDocsCached_() {
       var exp = v('rExp'), done = isNum(exp) ? (isNum(v('rDone')) ? v('rDone') : 0) : null;
       var all = v('iAll'), res = isNum(all) ? (isNum(v('iDone')) ? v('iDone') : 0) : null;
       return {
-        no: i + 1, name: name, overall: mean([v('avail'), v('func'), v('inUse')].filter(isNum)), ba: v('baPct'), inUse: v('inUse'),
+        no: i + 1, name: name, overall: mean([v('avail'), v('func'), v('inUse')].filter(isNum)), ba: v('baPct'), inUse: v('inUse'), avail: v('avail'), func: v('func'),
         scope: isYes(v('scope')), appr: isYes(v('appr')), rPct: isNum(exp) && exp > 0 ? done / exp * 100 : null,
         all: all, res: res, open: isNum(all) ? all - res : null
       };
@@ -887,10 +888,10 @@ function getDocsCached_() {
     var banner = '<section class="card x-overall">' +
       '<div class="x-lab">Overall ERP progress</div>' +
       '<div class="x-overall-body"><div class="x-overall-left">' +
-        '<div class="x-comps">' + comp('Availability', avail.v) + comp('Functionality', func.v) + comp('In use', inUse.v) + '</div>' +
+        
       '</div><div class="x-overall-right">' +
         '<div class="x-gauge ' + z.cls + '">' + gauge(overall.v) + '<div class="x-gnum"><span class="x-big">' + pct(overall.v) + '</span></div></div>' +
-        '<div class="x-gmeta"><span class="x-tag ' + z.cls + '"><i class="zdot"></i>' + statusText + '</span><span class="x-d">' + deltaTag(T.overall, overall, { unit: '%' }) + '</span></div>' +
+        '<div class="x-gmeta"><span class="x-gcap">Overall Progress</span></div>' +
       '</div></div><div class="x-overall-usage">' +
         (old.length ? '<p class="x-note">' + old.map(function (p) { return p[0]; }).join(', ') + ' not yet updated for ' + esc(wk.label) + '; last figures used.</p>' : '') +
       '</div>' +
@@ -904,27 +905,31 @@ function getDocsCached_() {
     };
     var baYes = cur('baYes'), baAvg = cur('baAvg'), rDone = cur('rDone'), rExp = cur('rExp'), rPct = cur('rPct');
     var iAll = cur('iAll'), iDone = cur('iDone'), scope = cur('scope'), appr = cur('appr');
-    var figs = '<div class="x-figs">' +
+    var figs = '<div class="x-figs x-figs8">' +
       fig('🏢', 'Total departments', n, '', 'in the ERP rollout scope', '', '', 'slate') +
       fig('✅', 'BA completed', fmt(baYes.v), 'of ' + n, 'average BA progress ' + pct(baAvg.v), deltaTag(T.baAvg, baAvg, { unit: '%' }), 'c-good', 'green', baAvg.v) +
+      fig('📄', 'Scope documents', fmt(scope.v), 'of ' + n, 'prepared · ' + fmt(appr.v) + ' approved', m.fixed.scope ? '<span class="dpill"><span class="delta flat">current status</span></span>' : deltaTag(T.scopePct, cur('scopePct'), { unit: '%' }), 'c-amber', 'amber', cur('scopePct').v) +
+      fig('🗂️', 'Availability', pct(avail.v), '', 'average across departments', deltaTag(T.avail, avail, { unit: '%' }), 'c-teal', 'teal', avail.v) +
+      fig('🔧', 'Functionality', pct(func.v), '', 'average across departments', deltaTag(T.func, func, { unit: '%' }), 'c-violet', 'violet', func.v) +
+      fig('⚙️', 'ERP in use', pct(inUse.v), '', 'average across departments', deltaTag(T.inUse, inUse, { unit: '%' }), 'c-blue', 'blue', inUse.v) +
       fig('📊', 'Reports completed', fmt(rDone.v), 'of ' + fmt(rExp.v), pct(rPct.v) + ' of all reports', deltaTag(T.rPct, rPct, { unit: '%' }), 'c-blue', 'blue', rPct.v) +
       fig('🚨', 'Current issues', fmt(iAll.v), '', fmt(iDone.v) + ' resolved · ' + (isNum(iAll.v) ? fmt(iAll.v - iDone.v) : '–') + ' open', deltaTag(T.iAll, iAll, { unit: '%', rel: true, downIsGood: true }), 'c-crit', 'red', cur('iPct').v) +
-      fig('📄', 'Scope documents', fmt(scope.v), 'of ' + n, 'prepared · ' + fmt(appr.v) + ' approved', m.fixed.scope ? '<span class="dpill"><span class="delta flat">current status</span></span>' : deltaTag(T.scopePct, cur('scopePct'), { unit: '%' }), 'c-amber', 'amber', cur('scopePct').v) +
-      fig('⚙️', 'ERP in use', pct(inUse.v), '', 'average across departments', deltaTag(T.inUse, inUse, { unit: '%' }), 'c-teal', 'teal', inUse.v) +
       '</div>';
 
     /* A small status dot followed by the figure in plain text. */
-    var stat = function (zz, text) { return zz ? '<span class="x-s ' + zz.cls + '"><i class="zdot"></i>' + text + '</span>' : '<span class="x-s x-na">–</span>'; };
-    var matrix = '<div class="table-wrap"><table class="x-table"><thead><tr><th>Department</th><th>Overall progress</th><th>BA</th><th>Scope document</th><th>In use</th><th>Reports</th><th>Open issues</th></tr></thead><tbody>' +
+    /* Status text coloured by zone (no dots). */
+    var stat = function (zz, text) { return zz ? '<span class="x-cell ' + zz.cls + '">' + text + '</span>' : '<span class="x-s x-na">–</span>'; };
+    var matrix = '<div class="table-wrap"><table class="x-table x-table2"><thead><tr><th>Department</th><th title="Overall progress">Overall</th><th title="BA progress">BA</th><th title="Scope document">Scope</th><th title="Availability">Avail.</th><th title="Functionality">Func.</th><th title="In use">In use</th><th title="Reports completed">Reports</th><th title="Open issues">Issues</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var zo = level(r.overall), baZ = !isNum(r.ba) ? null : r.ba >= 100 ? ZONES[2] : r.ba > 0 ? ZONES[1] : ZONES[0];
         var scZ = r.appr ? ZONES[2] : r.scope ? ZONES[1] : ZONES[0];
         var isZ = !isNum(r.open) ? null : r.open === 0 ? ZONES[2] : ZONES[1];
         return '<tr tabindex="0" data-no="' + r.no + '"><td><span>' + r.no + '</span>' + esc(r.name) + '</td>' +
-          '<td><div class="x-ov">' + meter(r.overall, zo ? 'var(--z)' : '').replace('class="meter"', 'class="meter ' + (zo ? zo.cls : '') + '"') + '<b>' + pct(r.overall) + '</b></div></td>' +
-          '<td>' + stat(baZ, pct(r.ba)) + '</td><td>' + stat(scZ, r.appr ? 'Approved' : r.scope ? 'Prepared' : 'Pending') + '</td>' +
+          '<td>' + (zo ? '<b class="x-cell x-cell-ov ' + zo.cls + '">' + pct(r.overall) + '</b>' : '<span class="x-s x-na">–</span>') + '</td>' +
+          '<td>' + stat(baZ, pct(r.ba)) + '</td><td>' + stat(scZ, r.appr ? 'Done' : r.scope ? '<abbr title="In Progress">IP</abbr>' : 'No') + '</td>' +
+          '<td>' + stat(level(r.avail), pct(r.avail)) + '</td><td>' + stat(level(r.func), pct(r.func)) + '</td>' +
           '<td>' + stat(level(r.inUse), pct(r.inUse)) + '</td><td>' + stat(level(r.rPct), pct(r.rPct)) + '</td>' +
-          '<td>' + stat(isZ, isNum(r.open) ? fmt(r.open) + ' of ' + fmt(r.all) : '') + '</td></tr>';
+          '<td>' + (isNum(r.open) ? '<span class="x-cell x-cell-plain">' + fmt(r.open) + ' of ' + fmt(r.all) + '</span>' : '<span class="x-s x-na">–</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<div class="x-key">' + ZONES.slice().reverse().map(function (zz, k) { return '<span class="x-s ' + zz.cls + '"><i class="zdot"></i>' + ['Good: 90%+ or done', 'In progress: 50–89%', 'Needs attention: below 50% or pending'][k] + '</span>'; }).join('') + '</div>';
 

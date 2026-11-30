@@ -1311,3 +1311,57 @@ tr[aria-expanded]:hover td { filter: none; background-image: linear-gradient(0de
   .hd-pl small { display: none; }
   .hd-mt b { font-size: 15px; }
 }
+/* Department status table: coloured text instead of dots and bars. */
+.x-st { font-weight: 700; }
+.x-st.z-live { color: #16a34a; } .x-st.z-adopt { color: #d97706; } .x-st.z-risk { color: #dc2626; }
+:root[data-theme="dark"] .x-st.z-live { color: #4ade80; } :root[data-theme="dark"] .x-st.z-adopt { color: #fbbf24; } :root[data-theme="dark"] .x-st.z-risk { color: #f87171; }
+.x-ovt { font-size: 14.5px; }
+.x-table2 td:nth-child(n+2), .x-table2 th:nth-child(n+2) { text-align: center; }
+.x-key .x-s { font-weight: 600; }
+.x-st abbr { text-decoration: none; cursor: help; }
+
+/* ===== Executive Summary: 8 KPI cards (table order), gauge only, calmer status table ===== */
+.tone-violet { --tone: #7c3aed; --tint: rgba(124,58,237,.12); }
+:root[data-theme="dark"] .tone-violet { --tone: #a78bfa; }
+.x-val.c-violet { color: var(--tone); }
+.x-overall-left { display: none !important; }
+.x-sum .x-overall { grid-template-columns: 1fr !important; grid-template-areas: "right" "usage" !important; }
+.x-overall-right { margin: 0 auto; }
+@media (min-width: 1101px) {
+  .x-sum .x-top { grid-template-columns: minmax(250px, .55fr) minmax(0, 3fr) !important; }
+  .x-sum .x-top .x-figs.x-figs8 { grid-template-columns: repeat(8, minmax(0, 1fr)) !important; gap: 8px; }
+  .x-figs8 .x-fig { padding-left: 10px; padding-right: 10px; }
+  .x-figs8 .x-lab { font-size: 10px; letter-spacing: .04em; }
+}
+@media (min-width: 641px) and (max-width: 1100px) { .x-figs.x-figs8 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.x-plain { color: var(--ink); font-weight: 500; }
+.x-table2 { table-layout: auto; width: 100%; }
+.x-sum .x-table2 th, .x-sum .x-table2 td { padding-left: 6px !important; padding-right: 6px !important; }
+.x-table2 th[title] { cursor: help; }
+/* Department status: each value sits in a softly tinted cell (green / amber / red). */
+.x-cell { display: block; margin: 1px auto; min-width: 58px; max-width: 78px; padding: 3px 6px; border-radius: 6px; font-weight: 600; text-align: center; line-height: 1.3; }
+.x-cell.z-live  { background: #dcfce7; color: #15803d; }
+.x-cell.z-adopt { background: #fef3c7; color: #b45309; }
+.x-cell.z-risk  { background: #fee2e2; color: #b91c1c; }
+.x-cell-ov { font-weight: 800; }
+:root[data-theme="dark"] .x-cell.z-live  { background: rgba(34,197,94,.18); color: #4ade80; }
+:root[data-theme="dark"] .x-cell.z-adopt { background: rgba(245,158,11,.18); color: #fbbf24; }
+:root[data-theme="dark"] .x-cell.z-risk  { background: rgba(239,68,68,.18); color: #f87171; }
+.x-cell abbr, .x-table2 abbr { text-decoration: none; cursor: help; }
+.x-sum .x-table2 td { padding-top: 2px !important; padding-bottom: 2px !important; }
+/* Department status: slimmer coloured cells so all departments fit without scrolling. */
+.x-cell { margin: 0 auto; padding: 1px 6px; line-height: 1.25; border-radius: 5px; }
+.x-sum .x-table2 td { padding-top: 1px !important; padding-bottom: 1px !important; height: auto !important; }
+.x-cell { font-size: 12px; line-height: 1.2; padding: 1px 5px; }
+.x-sum .x-table2 td { font-size: 12.5px !important; line-height: 1.2; }
+.x-sum .x-table2 th { padding-top: 4px !important; padding-bottom: 4px !important; }
+.x-sum .x-table.x-table2 { margin-top: 0 !important; }
+/* Gauge caption + centred KPI cards. */
+.x-gcap { font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: .01em; }
+.x-figs8 .x-fig { text-align: center; }
+.x-figs8 .x-fig .t-top { text-align: left; }
+.x-figs8 .x-fig .x-val { justify-content: center; }
+.x-figs8 .x-fig .x-d { display: flex; justify-content: center; }
+.x-figs8 .x-fig .x-val small { font-size: 17px; font-weight: 600; }
+.x-cell.x-cell-plain { background: transparent; color: var(--ink); font-weight: 500; }
+.x-cell.x-cell-plain { background: transparent; color: var(--ink); font-weight: 500; }
