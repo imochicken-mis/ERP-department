@@ -1501,3 +1501,4 @@ tr[aria-expanded]:hover td { filter: none; background-image: linear-gradient(0de
 .tk-rail .tk-ricon svg { width: auto; height: min(18px, 70%); max-width: 18px; }
 .tk-rail .tk-ricon.tk-rmap { flex-shrink: 0; height: 30px; }
 .tk-rail .tk-railavg { flex: none; }
+.tk-ricon i { display: none; }   /* no zone dot on the rail icons */
