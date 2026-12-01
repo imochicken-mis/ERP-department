@@ -1459,3 +1459,45 @@ tr[aria-expanded]:hover td { filter: none; background-image: linear-gradient(0de
 .tk-rmap { color: var(--s1); }
 .tk-rmap .ic { display: block; margin: auto; }
 .tk.tk-hide .tk-side { top: 0; }   /* collapsed rail lines up with the task card */
+
+/* ===== Department list v4: number · name · % (no bar; % coloured by zone) ===== */
+.tk-dept.tk-dept4 { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 0 6px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); border-radius: 8px; }
+.tk-dept4 .tk-dno { font-size: 11.5px; font-weight: 700; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.tk-dept4 .tk-dp { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tk-dept4 .tk-dp.z-risk { color: #dc2626; } .tk-dept4 .tk-dp.z-adopt { color: #d97706; } .tk-dept4 .tk-dp.z-live { color: #16a34a; }
+:root[data-theme="dark"] .tk-dept4 .tk-dp.z-risk { color: #f87171; } :root[data-theme="dark"] .tk-dept4 .tk-dp.z-adopt { color: #fbbf24; } :root[data-theme="dark"] .tk-dept4 .tk-dp.z-live { color: #4ade80; }
+.tk-dept4[aria-pressed="true"] .tk-dno { color: var(--s1); }
+
+/* Departments map: labelled button in the panel header */
+.tk-mapic2 { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  color: var(--s1); background: var(--accent-wash); border: 1px solid color-mix(in srgb, var(--s1) 45%, transparent); }
+.tk-mapic2 .ic { display: block; }
+.tk-mapic2:hover { border-color: var(--s1); }
+.tk-mapic2[aria-pressed="true"] { background: var(--s1); border-color: var(--s1); color: #fff; }
+.tk-dept.tk-dept4 { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 5px; }
+
+/* ===== Department list v5: no dividers (they ran into the selected outline), clear selected row ===== */
+.tk-side .tk-list { gap: 3px; }
+.tk-dept.tk-dept4 { border: 0; border-bottom: 0; box-shadow: none; border-radius: 8px; }
+.tk-dept.tk-dept4:hover { background: var(--accent-wash); }
+.tk-dept.tk-dept4[aria-pressed="true"] { background: var(--s1); border: 0; box-shadow: 0 3px 10px color-mix(in srgb, var(--s1) 40%, transparent); }
+.tk-dept4[aria-pressed="true"] .tk-dn { color: #fff; font-weight: 700; }
+.tk-dept4[aria-pressed="true"] .tk-dno { color: rgba(255,255,255,.85); }
+.tk-dept4[aria-pressed="true"] .tk-dp, :root[data-theme="dark"] .tk-dept4[aria-pressed="true"] .tk-dp { color: #fff; background: rgba(255,255,255,.2); border-radius: 6px; padding: 0 6px; }
+
+/* ===== Collapsed rail v2: same look as the open panel ===== */
+/* selected department: solid blue like the list row */
+.tk-ricon[aria-pressed="true"]:not(.tk-rmap) { background: var(--s1); border-color: var(--s1); color: #fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--s1) 40%, transparent); }
+.tk-ricon[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--s1); }
+/* Map View: tinted button, set apart from the department icons by a line */
+.tk-ricon.tk-rmap { color: var(--s1); background: var(--accent-wash); border: 1px solid color-mix(in srgb, var(--s1) 45%, transparent); margin-bottom: 6px; }
+.tk-ricon.tk-rmap::before { content: ""; position: absolute; left: 4px; right: 4px; bottom: -6px; border-bottom: 1px solid var(--border); }
+.tk-ricon.tk-rmap[aria-pressed="true"] { background: var(--s1); border-color: var(--s1); color: #fff; }
+
+/* ===== Collapsed rail: icons share the panel height so the last department always fits ===== */
+.tk.tk-hide .tk-side { display: flex; flex-direction: column; min-height: 0; }
+.tk.tk-hide .tk-rail { flex: 1 1 auto; min-height: 0; justify-content: flex-start; }
+.tk-rail .tk-ricon { flex: 0 1 30px; min-height: 18px; max-height: 30px; height: auto; }
+.tk-rail .tk-ricon svg { width: auto; height: min(18px, 70%); max-width: 18px; }
+.tk-rail .tk-ricon.tk-rmap { flex-shrink: 0; height: 30px; }
+.tk-rail .tk-railavg { flex: none; }

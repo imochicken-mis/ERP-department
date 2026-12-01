@@ -990,7 +990,7 @@ function getDocsCached_() {
     var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length, z = level(avg);
     var col = avg >= 90 ? '#16a34a' : avg >= 50 ? '#f59e0b' : '#ef4444', w = Math.max(0, Math.min(100, avg));
     return '<div class="x-allp ' + (z ? z.cls : '') + '" style="--z:' + col + '" title="Average Department Progress of ' + vals.length + ' departments">' +
-      '<span class="x-allp-l">Overall Departments Progress</span>' +
+      '<span class="x-allp-l">Overall Progress</span>' +
       '<i class="x-allp-bar"><s style="width:' + Math.max(2, w) + '%"></s><u style="left:' + w + '%"></u></i><b>' + Math.round(avg) + '%</b>' +
       // the three measures behind it: average of every department's Availability / Functionality / In use
       allMeasures(ds) + '</div>';
@@ -1246,11 +1246,11 @@ function getDocsCached_() {
       return p;
     };
 
-    var side = '<aside class="card tk-side"><div class="tk-sidehead"><div class="x-lab">Departments</div>' + (S.tkHide ? '' : '<button type="button" class="tk-fold tk-mapic" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" aria-label="All departments map" title="All departments map">' + icon('🧭', 16) + '</button>') + '<button type="button" class="tk-fold" data-tk-side="1" aria-label="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '" title="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '">' + (S.tkHide ? '›' : '‹') + '</button></div><div class="tk-list">' +
-      depts.map(function (x) {
-        var p = deptPct(x);
-        return '<button type="button" class="tk-dept tk-dept3" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && x === d) + '" title="' + esc(x.name) + '">' +
-          '<span class="tk-dn">' + esc(x.name) + '</span><span class="tk-dp">' + pct(p) + '</span>' + zMeter(p) + '</button>';
+    var side = '<aside class="card tk-side"><div class="tk-sidehead"><div class="x-lab">Departments</div>' + (S.tkHide ? '' : '<button type="button" class="tk-mapic2" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" title="All departments map">' + icon('🧭', 15) + '<span>Map View</span></button>') + '<button type="button" class="tk-fold" data-tk-side="1" aria-label="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '" title="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '">' + (S.tkHide ? '›' : '‹') + '</button></div><div class="tk-list">' +
+      depts.map(function (x, i) {
+        var p = deptPct(x), z = level(p);
+        return '<button type="button" class="tk-dept tk-dept3 tk-dept4" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && x === d) + '" title="' + esc(x.name) + '">' +
+          '<span class="tk-dno">' + (i + 1) + '</span><span class="tk-dn">' + esc(x.name) + '</span><span class="tk-dp ' + (z ? z.cls : '') + '">' + pct(p) + '</span></button>';
       }).join('') + '</div></aside>';
     /* One gauge on top: average progress of every department. */
     var allP = depts.map(deptPct).filter(isNum);
@@ -1269,7 +1269,7 @@ function getDocsCached_() {
     if (S.tkHide) {
       var rz = level(avgP);
       var rail = '<div class="tk-rail"><div class="tk-railavg ' + (rz ? rz.cls : '') + '" data-tip="Overall Progress ' + pct(avgP === null ? null : Math.round(avgP)) + '" style="--p:' + gn + '"><b>' + (avgP === null ? '–' : Math.round(avgP)) + '</b></div>' +
-        '<button type="button" class="tk-ricon tk-rmap" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" aria-label="All departments map" data-tip="All departments map">' + icon('🧭', 16) + '</button>' +
+        '<button type="button" class="tk-ricon tk-rmap" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" aria-label="All departments map" data-tip="Map View">' + icon('🧭', 16) + '</button>' +
         depts.map(function (x) {
           var p = deptPct(x), z = level(p);
           return '<button type="button" class="tk-ricon ' + (z ? z.cls : '') + '" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && x === d) + '" aria-label="' + esc(x.name) + '" data-tip="' + esc(x.name) + ' · ' + pct(p === null ? null : Math.round(p)) + '">' + deptIcon(x.name) + '<i></i></button>';
