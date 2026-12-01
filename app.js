@@ -909,9 +909,9 @@ function getDocsCached_() {
       fig('🏢', 'Total departments', n, '', 'in the ERP rollout scope', '', '', 'slate') +
       fig('✅', 'BA completed', fmt(baYes.v), 'of ' + n, 'average BA progress ' + pct(baAvg.v), deltaTag(T.baAvg, baAvg, { unit: '%' }), 'c-good', 'green', baAvg.v) +
       fig('📄', 'Scope documents', fmt(scope.v), 'of ' + n, 'prepared · ' + fmt(appr.v) + ' approved', m.fixed.scope ? '<span class="dpill"><span class="delta flat">current status</span></span>' : deltaTag(T.scopePct, cur('scopePct'), { unit: '%' }), 'c-amber', 'amber', cur('scopePct').v) +
-      fig('🗂️', 'Availability', pct(avail.v), '', 'average across departments', deltaTag(T.avail, avail, { unit: '%' }), 'c-teal', 'teal', avail.v) +
-      fig('🔧', 'Functionality', pct(func.v), '', 'average across departments', deltaTag(T.func, func, { unit: '%' }), 'c-violet', 'violet', func.v) +
-      fig('⚙️', 'ERP in use', pct(inUse.v), '', 'average across departments', deltaTag(T.inUse, inUse, { unit: '%' }), 'c-blue', 'blue', inUse.v) +
+      fig('🗂️', 'Availability', pct(avail.v), '', '', deltaTag(T.avail, avail, { unit: '%' }), 'c-teal', 'teal', avail.v) +
+      fig('🔧', 'Functionality', pct(func.v), '', '', deltaTag(T.func, func, { unit: '%' }), 'c-violet', 'violet', func.v) +
+      fig('⚙️', 'ERP in use', pct(inUse.v), '', '', deltaTag(T.inUse, inUse, { unit: '%' }), 'c-blue', 'blue', inUse.v) +
       fig('📊', 'Reports completed', fmt(rDone.v), 'of ' + fmt(rExp.v), pct(rPct.v) + ' of all reports', deltaTag(T.rPct, rPct, { unit: '%' }), 'c-blue', 'blue', rPct.v) +
       fig('🚨', 'Current issues', fmt(iAll.v), '', fmt(iDone.v) + ' resolved · ' + (isNum(iAll.v) ? fmt(iAll.v - iDone.v) : '–') + ' open', deltaTag(T.iAll, iAll, { unit: '%', rel: true, downIsGood: true }), 'c-crit', 'red', cur('iPct').v) +
       '</div>';
@@ -970,10 +970,13 @@ function getDocsCached_() {
 
   /* ================= Executive Summary > Task Breakdown (Dept Tasks + Dept Summary tabs) ================= */
   function viewSwitch() {
-    return '<div class="x-viewbar"><div class="toggle" id="x-view" role="group" aria-label="Executive Summary view">' +
+    // The Overview / Task Breakdown switch lives in the header line (next to "Updated · Refresh").
+    var slot = $('viewslot');
+    if (slot) slot.innerHTML = '<div class="toggle" id="x-view" role="group" aria-label="Executive Summary view">' +
       '<button type="button" data-v="overview" aria-pressed="' + (S.sumView !== 'tasks') + '">' + icon('📊', 15) + ' Overview</button>' +
-      '<button type="button" class="x-hl" data-v="tasks" aria-pressed="' + (S.sumView === 'tasks') + '">' + icon('🗂️', 15) + ' Task Breakdown</button></div>' +
-      (S.sumView !== 'tasks' ? '<button type="button" class="x-hint"><span aria-hidden="true">←</span> View each department&#39;s Main, Sub &amp; Final tasks</button>' : S.tkHide ? allDeptStrip() : '') + '</div>';
+      '<button type="button" data-v="tasks" aria-pressed="' + (S.sumView === 'tasks') + '">' + icon('🗂️', 15) + ' Task Breakdown</button></div>';
+    // Task Breakdown with the department panel collapsed: the overall bar keeps its own row.
+    return S.sumView === 'tasks' && S.tkHide ? '<div class="x-viewbar">' + allDeptStrip() + '</div>' : '';
   }
   /* Task Breakdown: one overall progress (average of every department) on the right of the view bar. */
   function allDeptStrip() {
@@ -988,15 +991,23 @@ function getDocsCached_() {
     var col = avg >= 90 ? '#16a34a' : avg >= 50 ? '#f59e0b' : '#ef4444', w = Math.max(0, Math.min(100, avg));
     return '<div class="x-allp ' + (z ? z.cls : '') + '" style="--z:' + col + '" title="Average Department Progress of ' + vals.length + ' departments">' +
       '<span class="x-allp-l">Overall Departments Progress</span>' +
-      '<i class="x-allp-bar"><s style="width:' + Math.max(2, w) + '%"></s><u style="left:' + w + '%"></u></i><b>' + Math.round(avg) + '%</b></div>';
+      '<i class="x-allp-bar"><s style="width:' + Math.max(2, w) + '%"></s><u style="left:' + w + '%"></u></i><b>' + Math.round(avg) + '%</b>' +
+      // the three measures behind it: average of every department's Availability / Functionality / In use
+      allMeasures(ds) + '</div>';
+  }
+  /* Average of every department's Availability / Functionality / In use (strip + department panel). */
+  function allMeasures(ds) {
+    return '<span class="x-allp-ms">' + [['a', 'Availability', 'm-a', 'Avail.'], ['f', 'Functionality', 'm-f', 'Func.'], ['u', 'In use', 'm-u', 'In use']].map(function (k) {
+      var v = (ds || []).map(function (x) { return numOf(x[k[0]]); }).filter(isNum);
+      var a = v.length ? Math.round(v.reduce(function (p, q) { return p + q; }, 0) / v.length) : null;
+      return '<span class="x-allp-m ' + k[2] + '" title="Overall Departments ' + k[1] + '"><em><span class="lf">' + k[1] + '</span><span class="ls">' + k[3] + '</span></em><b>' + pct(a) + '</b><i><s style="width:' + (a === null ? 0 : Math.max(2, Math.min(100, a))) + '%"></s></i></span>';
+    }).join('') + '</span>';
   }
   /* Has this viewer opened Task Breakdown before? (hides the pointer hint once they have) */
   function tkSeen(set) {
     try { if (set) localStorage.setItem('erp.tkSeen', '1'); return localStorage.getItem('erp.tkSeen') === '1'; } catch (e) { return !!set; }
   }
   function bindViewSwitch() {
-    var hint = $('app').querySelector('.x-hint');
-    if (hint) hint.addEventListener('click', function () { S.sumView = 'tasks'; tkSeen(true); render(false); });
     var el = $('x-view');
     if (el) el.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-v]');
@@ -1046,6 +1057,46 @@ function getDocsCached_() {
       });
     }
     return depts;
+  }
+  /* Put Task Breakdown departments in the Overview (BA tab) order. Names differ slightly between the
+     sheets ("Breeder Farm" / "Breader Farm Operation", "Feed Mill - Dambadeniya" / "Feed Mill"), so they
+     are matched on their key words (first 4 letters). Departments with no match go last, in sheet order. */
+  function orderLike(depts, names) {
+    if (!depts || !names || !names.length) return depts;
+    var STOP = { department: 1, departments: 1, dept: 1, dep: 1, operation: 1, operations: 1, the: 1, and: 1, of: 1 };
+    var words = function (s) {
+      var seen = {}, out = [];
+      String(s).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/automobile/g, 'auto mobile').split(/[^a-z]+/).forEach(function (w) {
+        if (!w || STOP[w] || seen[w]) return;
+        seen[w] = 1; out.push(w);
+      });
+      return out;
+    };
+    // same word: same first 4 letters, or at most one letter different (Breeder / Breader)
+    var near = function (x, y) {
+      if (x.slice(0, 4) === y.slice(0, 4)) return true;
+      if (Math.abs(x.length - y.length) > 1) return false;
+      var i = 0, j = 0, d = 0;
+      while (i < x.length && j < y.length) {
+        if (x[i] === y[j]) { i++; j++; continue; }
+        if (++d > 1) return false;
+        if (x.length > y.length) i++; else if (y.length > x.length) j++; else { i++; j++; }
+      }
+      return d + (x.length - i) + (y.length - j) <= 1;
+    };
+    var NW = names.map(words), pairs = [];
+    depts.forEach(function (d, di) {
+      var dw = words(d.name);
+      NW.forEach(function (nw, ni) {
+        var hit = dw.filter(function (w) { return nw.some(function (v) { return near(w, v); }); }).length, lo = Math.min(dw.length, nw.length);
+        if (lo && hit / lo >= 0.75) pairs.push({ di: di, ni: ni, s: hit / lo, h: hit, x: Math.max(dw.length, nw.length) });
+      });
+    });
+    pairs.sort(function (a, b) { return b.s - a.s || b.h - a.h || a.x - b.x; });
+    var pos = {}, used = {};
+    pairs.forEach(function (p) { if (pos[p.di] === undefined && !used[p.ni]) { pos[p.di] = p.ni; used[p.ni] = 1; } });
+    return depts.map(function (d, i) { return { d: d, k: pos[i] === undefined ? names.length + i : pos[i] }; })
+      .sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.d; });
   }
   function numOf(s) { var n = parseFloat(String(s).replace('%', '')); return isNaN(n) ? null : n; }
   function zMeter(v) { var z = level(v); return meter(v, z ? 'var(--z)' : '').replace('class="meter"', 'class="meter ' + (z ? z.cls : '') + '"'); }
@@ -1195,8 +1246,7 @@ function getDocsCached_() {
       return p;
     };
 
-    var side = '<aside class="card tk-side"><div class="tk-sidehead"><div class="x-lab">Departments</div><button type="button" class="tk-fold" data-tk-side="1" aria-label="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '" title="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '">' + (S.tkHide ? '›' : '‹') + '</button></div><div class="tk-list">' +
-      '<button type="button" class="tk-dept tk-mapbtn" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" title="Map of every department&#39;s tasks">' + icon('🧭', 17) + '<span class="tk-dn">All departments map</span></button>' +
+    var side = '<aside class="card tk-side"><div class="tk-sidehead"><div class="x-lab">Departments</div>' + (S.tkHide ? '' : '<button type="button" class="tk-fold tk-mapic" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" aria-label="All departments map" title="All departments map">' + icon('🧭', 16) + '</button>') + '<button type="button" class="tk-fold" data-tk-side="1" aria-label="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '" title="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '">' + (S.tkHide ? '›' : '‹') + '</button></div><div class="tk-list">' +
       depts.map(function (x) {
         var p = deptPct(x);
         return '<button type="button" class="tk-dept tk-dept3" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && x === d) + '" title="' + esc(x.name) + '">' +
@@ -1214,11 +1264,12 @@ function getDocsCached_() {
       (gn > 0 ? '<path class="g-val" d="' + garc(82) + '" pathLength="100" fill="none" stroke="var(--z)" stroke-width="16" stroke-linecap="round" stroke-dasharray="' + gn + ' 100"/>' : '') +
       '<text x="12" y="121" text-anchor="middle">0</text><text x="208" y="121" text-anchor="middle">100</text></svg>' +
       '<div class="x-gnum"><span class="x-big">' + pct(avgP === null ? null : Math.round(avgP)) + '</span></div></div>' +
-      '<div class="tk-allcap">Overall Departments Progress</div></div>';
+      '<div class="tk-allcap">Overall Progress</div>' + allMeasures(depts) + '</div>';
     side = side.replace('<div class="tk-list">', gauge + '<div class="tk-list">');
     if (S.tkHide) {
       var rz = level(avgP);
-      var rail = '<div class="tk-rail"><div class="tk-railavg ' + (rz ? rz.cls : '') + '" data-tip="All departments average ' + pct(avgP === null ? null : Math.round(avgP)) + '" style="--p:' + gn + '"><b>' + (avgP === null ? '–' : Math.round(avgP)) + '</b></div>' +
+      var rail = '<div class="tk-rail"><div class="tk-railavg ' + (rz ? rz.cls : '') + '" data-tip="Overall Progress ' + pct(avgP === null ? null : Math.round(avgP)) + '" style="--p:' + gn + '"><b>' + (avgP === null ? '–' : Math.round(avgP)) + '</b></div>' +
+        '<button type="button" class="tk-ricon tk-rmap" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" aria-label="All departments map" data-tip="All departments map">' + icon('🧭', 16) + '</button>' +
         depts.map(function (x) {
           var p = deptPct(x), z = level(p);
           return '<button type="button" class="tk-ricon ' + (z ? z.cls : '') + '" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && x === d) + '" aria-label="' + esc(x.name) + '" data-tip="' + esc(x.name) + ' · ' + pct(p === null ? null : Math.round(p)) + '">' + deptIcon(x.name) + '<i></i></button>';
@@ -1617,6 +1668,7 @@ function getDocsCached_() {
       return;
     }
     Array.prototype.forEach.call($('tabs').children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === S.tab)); });
+    if (S.tab !== 'summary' && $('viewslot')) $('viewslot').innerHTML = '';   // Overview / Task Breakdown only on Executive Summary
     if (S.tab === 'summary') { if (S.sumView === 'tasks') renderTasks(); else renderSummary(animate); return; }
     if (S.tab === 'scope') { renderScope(); return; }
     if (S.tab !== 'tracker') { renderSoon(S.tab); return; }
@@ -1680,7 +1732,7 @@ function getDocsCached_() {
       } else if (why) logoNote();
     }
     S.model = build(data);
-    S.tasks = taskModel(data);
+    S.tasks = orderLike(taskModel(data), S.model.depts);
     if (!S.picked || S.sel >= S.model.weeks.length) S.sel = S.model.latest;   // follow the newest week unless the viewer chose one
     $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     var sig = JSON.stringify(data.tabs);     // animate only on first load or when the sheet actually changed

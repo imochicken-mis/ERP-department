@@ -1365,3 +1365,97 @@ tr[aria-expanded]:hover td { filter: none; background-image: linear-gradient(0de
 .x-figs8 .x-fig .x-val small { font-size: 17px; font-weight: 600; }
 .x-cell.x-cell-plain { background: transparent; color: var(--ink); font-weight: 500; }
 .x-cell.x-cell-plain { background: transparent; color: var(--ink); font-weight: 500; }
+
+/* ===== View switch: on the right; only the active tab is filled ===== */
+.x-viewbar { justify-content: flex-end; }
+.x-viewbar #x-view { margin-left: 0; }
+.x-viewbar .x-allp { margin-left: 0; }
+#x-view button[aria-pressed="true"] { background: var(--s1); color: #fff; font-weight: 700; box-shadow: 0 3px 10px color-mix(in srgb, var(--s1) 40%, transparent); }
+#x-view button[aria-pressed="false"] { background: transparent; color: var(--ink-2); font-weight: 600; box-shadow: none; }
+#x-view button[aria-pressed="false"]:hover { color: var(--s1); background: var(--accent-wash); }
+.x-hint span { margin: 0 0 0 4px; }
+@keyframes xhint { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(5px); } }
+
+/* ===== Overview / Task Breakdown switch in the header line (saves a row) ===== */
+.meta { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+#viewslot { grid-column: 1; grid-row: 1; justify-self: start; min-width: 0; }
+#viewslot:empty { display: none; }
+#updated { grid-column: 2; } #refresh { grid-column: 3; } #theme { grid-column: 4; }
+#viewslot .toggle { padding: 3px; gap: 2px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; }
+#viewslot #x-view button { white-space: nowrap; padding: 4px 12px; font-size: 12.5px; }
+#viewslot #x-view button[aria-pressed="false"] { color: rgba(255,255,255,.78); }
+#viewslot #x-view button[aria-pressed="false"]:hover { color: #fff; background: rgba(255,255,255,.1); }
+#viewslot #x-view button[aria-pressed="true"] { background: #fff; color: var(--brand); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+:root[data-theme="dark"] #viewslot #x-view button[aria-pressed="true"] { background: var(--s1); color: #fff; }
+.x-viewbar:empty { display: none; }
+
+/* ===== Header: main tabs first, then the switch / Updated / Refresh / theme line under them ===== */
+.tabs { grid-row: 1; }
+#viewslot, #updated, #refresh, #theme { grid-row: 2; }
+
+
+/* ===== Overall Departments strip: Availability / Functionality / In use beside the overall % ===== */
+.x-allp-ms { display: flex; align-items: center; gap: 18px; margin-left: 6px; padding-left: 18px; border-left: 1px solid color-mix(in srgb, var(--z) 30%, var(--border)); }
+.x-allp-m { --c: #0f9488; display: grid; grid-template-columns: auto auto; align-items: center; gap: 3px 10px; }
+.x-allp-m.m-f { --c: #f97316; } .x-allp-m.m-u { --c: #2563eb; }
+.x-allp-m em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.x-allp-m b { font-size: 15px; font-weight: 800; color: var(--c); min-width: 0; text-align: right; }
+.x-allp-m i { grid-column: 1 / -1; display: block; width: 100%; min-width: 90px; height: 5px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.x-allp-m i s { display: block; height: 100%; border-radius: 99px; background: var(--c); }
+@media (max-width: 1300px) { .x-allp-bar { width: 140px; } .x-allp-ms { gap: 12px; padding-left: 12px; } .x-allp-m i { min-width: 70px; } }
+
+/* ===== Department panel: overall Availability / Functionality / In use under the gauge ===== */
+.tk-allg .x-allp-ms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 0; padding: 0; border: 0; text-align: left; }
+.tk-allg .x-allp-m { gap: 2px 4px; }
+.tk-allg .x-allp-m em { font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+.tk-allg .x-allp-m b { font-size: 12.5px; }
+.tk-allg .x-allp-m i { min-width: 0; height: 4px; }
+.tk-allg .x-allp-m { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 1px; }
+.tk-allg .x-allp-m em { font-size: 10.5px; max-width: 100%; }
+.tk-allg .x-allp-m b { font-size: 13px; text-align: center; }
+.tk-allg .x-allp-m i { width: 100%; margin-top: 2px; }
+.tk-allg .x-allp-ms { gap: 4px; } .tk-allg .x-allp-m em { font-size: 10px; }
+
+/* ===== Department panel v4: measures BESIDE the gauge (keeps the panel short so every department fits) ===== */
+.tk-allg { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; column-gap: 10px; padding: 2px 4px 6px; text-align: center; }
+.tk-allg .x-gauge { grid-column: 1; grid-row: 1; width: 100%; max-width: 132px; }
+.tk-allg .tk-allcap { grid-column: 1; grid-row: 2; font-size: 10.5px; line-height: 1.2; }
+.tk-allg .x-allp-ms { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 5px; margin: 0; }
+.tk-allg .x-allp-m { grid-template-columns: minmax(0, 1fr) auto; justify-items: stretch; text-align: left; gap: 1px 6px; }
+.tk-allg .x-allp-m em { font-size: 10.5px; }
+.tk-allg .x-allp-m b { font-size: 12.5px; text-align: right; }
+.tk-allg .x-allp-m i { grid-column: 1 / -1; height: 3px; margin-top: 1px; }
+/* rows never squeeze below their content (scroll instead of overlapping) */
+@media (min-width: 1101px) { .wrap:has(.tk) .tk-dept3 { min-height: min-content; } }
+
+/* ===== Collapsed strip: may shrink on narrow screens instead of running off the edge ===== */
+.x-viewbar .x-allp { min-width: 0; flex: 0 1 auto; max-width: 100%; }
+.x-allp-bar { flex: 0 1 220px; min-width: 60px; }
+@media (max-width: 1250px) { .x-allp-m i { display: none; } .x-allp-ms { gap: 12px; } }
+.x-allp-m .ls { display: none; }
+@media (max-width: 1250px) {
+  .x-viewbar .x-allp-m .lf { display: none; } .x-viewbar .x-allp-m .ls { display: inline; }
+  .x-viewbar .x-allp { gap: 10px; padding: 6px 12px; } .x-viewbar .x-allp-l { font-size: 13px; }
+  .x-viewbar .x-allp-m { gap: 2px 6px; }
+}
+.x-allp-m { flex: none; } .x-allp-ms { flex: none; }
+
+/* ===== Department panel v5: gauge centred, Availability / Functionality / In use in one line BELOW it ===== */
+.tk-allg { display: block; text-align: center; padding: 0 2px 6px; }
+.tk-allg .x-gauge { width: 128px; max-width: none; margin: 0 auto; }
+.tk-allg .tk-allcap { font-size: 11.5px; font-weight: 600; margin-top: 1px; }
+.tk-allg .x-allp-ms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 0; padding: 6px 0 0; border: 0; border-top: 1px dashed var(--border); }
+.tk-allg .x-allp-m { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 0; }
+.tk-allg .x-allp-m em { font-size: 10.5px; line-height: 1.2; }
+.tk-allg .x-allp-m b { font-size: 13px; line-height: 1.25; text-align: center; }
+.tk-allg .x-allp-m i { display: block; width: 70%; height: 3px; margin-top: 2px; }
+
+/* All departments map: icon button in the panel header (and in the collapsed rail) */
+.tk-sidehead { gap: 6px; }
+.tk-sidehead .x-lab { margin-right: auto; }
+.tk-mapic { color: var(--s1); padding: 0; }
+.tk-mapic .ic { display: block; }
+.tk-mapic[aria-pressed="true"], .tk-rmap[aria-pressed="true"] { background: var(--s1); border-color: var(--s1); color: #fff; }
+.tk-rmap { color: var(--s1); }
+.tk-rmap .ic { display: block; margin: auto; }
+.tk.tk-hide .tk-side { top: 0; }   /* collapsed rail lines up with the task card */
