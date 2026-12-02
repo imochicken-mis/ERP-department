@@ -1020,7 +1020,7 @@ function getDocsCached_() {
   /* Dept Tasks rows grouped per department into Main > Sub > Final. */
   function taskModel(data) {
     var t = data && data.deptTasks, sm = data && data.deptSummary;
-    if (!t || t.length < 2) return null;
+    if (!t || !t.length) t = [[]];
     var H = t[0].map(function (h) { return String(h).toLowerCase().trim(); });
     var c = function (name) { return H.indexOf(name); };
     var C = { dept: c('department'), cat: c('task category'), mt: c('m/t number'), st: c('s/t number'), ft: c('f/t number'), task: c('task') };
@@ -1029,7 +1029,7 @@ function getDocsCached_() {
       C[key] = c(k + ' %'); C[key + 'D'] = c(k + ' date'); C[key + 'W'] = c(k + ' week no');
     });
     var g = function (row, k) { return C[k] === undefined || C[k] < 0 ? '' : String(row[C[k]] || '').trim(); };
-    var depts = [], byName = {};
+    var depts = [], byName = Object.create(null);
     t.slice(1).forEach(function (row) {
       var name = g(row, 'dept'); if (!name) return;
       var d = byName[name];
@@ -1050,8 +1050,10 @@ function getDocsCached_() {
     if (sm && sm.length > 1) {
       var SH = sm[0].map(function (h) { return String(h).toLowerCase().trim(); });
       sm.slice(1).forEach(function (row) {
-        var d = byName[String(row[SH.indexOf('department')] || '').trim()];
-        if (!d) return;
+        var name = String(row[SH.indexOf('department')] || '').trim();
+        if (!name) return;
+        var d = byName[name];
+        if (!d) { d = byName[name] = { name: name, mains: [] }; depts.push(d); }
         var s = function (n) { var i = SH.indexOf(n); return i < 0 ? '' : String(row[i] || '').trim(); };
         d.hod = s('hod name'); d.progress = s('department progress'); d.a = s('availability %'); d.f = s('functionality %'); d.u = s('in use %');
       });
@@ -1060,9 +1062,10 @@ function getDocsCached_() {
   }
   /* Put Task Breakdown departments in the Overview (BA tab) order. Names differ slightly between the
      sheets ("Breeder Farm" / "Breader Farm Operation", "Feed Mill - Dambadeniya" / "Feed Mill"), so they
-     are matched on their key words (first 4 letters). Departments with no match go last, in sheet order. */
+     are matched on their key words. Overview supplies the order and any missing names. */
   function orderLike(depts, names) {
-    if (!depts || !names || !names.length) return depts;
+    if (!names || !names.length) return depts;
+    depts = depts || [];
     var STOP = { department: 1, departments: 1, dept: 1, dep: 1, operation: 1, operations: 1, the: 1, and: 1, of: 1 };
     var words = function (s) {
       var seen = {}, out = [];
@@ -1093,10 +1096,17 @@ function getDocsCached_() {
       });
     });
     pairs.sort(function (a, b) { return b.s - a.s || b.h - a.h || a.x - b.x; });
-    var pos = {}, used = {};
-    pairs.forEach(function (p) { if (pos[p.di] === undefined && !used[p.ni]) { pos[p.di] = p.ni; used[p.ni] = 1; } });
-    return depts.map(function (d, i) { return { d: d, k: pos[i] === undefined ? names.length + i : pos[i] }; })
-      .sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.d; });
+    var used = {}, matches = [];
+    pairs.forEach(function (p) {
+      if (!used[p.di] && !matches[p.ni]) {
+        used[p.di] = true;
+        matches[p.ni] = depts[p.di];
+      }
+    });
+    return names.map(function (name, i) {
+      var d = matches[i];
+      return d && d.mains.length ? d : { name: d ? d.name : name, mains: [] };
+    });
   }
   function numOf(s) { var n = parseFloat(String(s).replace('%', '')); return isNaN(n) ? null : n; }
   function zMeter(v) { var z = level(v); return meter(v, z ? 'var(--z)' : '').replace('class="meter"', 'class="meter ' + (z ? z.cls : '') + '"'); }
@@ -1153,6 +1163,7 @@ function getDocsCached_() {
     var html = nodes.map(function (nd) {
       var has = nd.children.length, isOpen = !!open[nd.id];
       var pos = 'left:' + nd.x + 'px;top:' + nd.y + 'px;width:' + TM_W[nd.depth] + 'px;height:' + TM_H + 'px';
+      if (nd.kind === 'dept' && !has) return '<div class="dm-node tm-dept" style="' + pos + '"><span class="dm-txt"><b>' + esc(nd.label) + '</b></span></div>';
       var lead = nd.kind === 'root' ? '' : nd.kind === 'fin'
         ? '<span class="tm-ticks">' + nd.ticks.map(function (t, k) { return '<i class="' + (t ? 'on' : '') + '" title="' + NAMES[k] + (t ? ': done' : ': not done') + '">' + LETTERS[k] + '</i>'; }).join('') + '</span>'
         : ring(nd.p, 22);
@@ -1250,7 +1261,7 @@ function getDocsCached_() {
       depts.map(function (x, i) {
         var p = deptPct(x), z = level(p);
         return '<button type="button" class="tk-dept tk-dept3 tk-dept4" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && x === d) + '" title="' + esc(x.name) + '">' +
-          '<span class="tk-dno">' + (i + 1) + '</span><span class="tk-dn">' + esc(x.name) + '</span><span class="tk-dp ' + (z ? z.cls : '') + '">' + pct(p) + '</span></button>';
+          '<span class="tk-dno">' + (i + 1) + '</span><span class="tk-dn">' + esc(x.name) + '</span>' + (x.mains.length ? '<span class="tk-dp ' + (z ? z.cls : '') + '">' + pct(p) + '</span>' : '') + '</button>';
       }).join('') + '</div></aside>';
     /* One gauge on top: average progress of every department. */
     var allP = depts.map(deptPct).filter(isNum);
@@ -1348,6 +1359,7 @@ function getDocsCached_() {
 
     $('app').innerHTML = viewSwitch() + '<div class="tk' + (S.tkHide ? ' tk-hide' : '') + '">' + side +
       (S.tkMode === 'map' ? '<section class="tk-mapbody"><div id="tm-host"></div></section></div>' :
+      !d.mains.length ? '<section class="card tk-body"><div class="hd-name"><h2>' + esc(d.name) + '</h2></div></section></div>' :
       '<section class="card tk-body">' + head +
       '<div class="tk-tools"><label class="tk-switch"><input type="checkbox" data-tk-dates="1"' + (!S.tkDates ? '' : ' checked') + '> Show Date &amp; Week No</label><span class="tk-gap"></span><button type="button" class="btn" data-tk-all="1"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg> Expand all</button><button type="button" class="btn" data-tk-all="0"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg> Collapse all</button></div>' +
       table + '</section></div>');
