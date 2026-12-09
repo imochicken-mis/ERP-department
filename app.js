@@ -211,6 +211,7 @@ function getDocsCached_() {
     '⚙️': '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m8.5 10 2.2 2.2L15.5 7.5"/>',
     '🔧': '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
     '🧭': '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/>',
+    '📋': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14.5h18M9 9v11"/>',
     '📝': '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z"/><path d="M13.5 6.5l3 3M14 20h6"/>',
     '🐞': '<rect x="7" y="8" width="10" height="12" rx="5"/><path d="M9 8a3 3 0 0 1 6 0M12 12v8M3 13h4M17 13h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2"/>',
     '🗂️': '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>'
@@ -1141,6 +1142,8 @@ function getDocsCached_() {
       }) };
     }) };
 
+    if (S.tkMode === 'table') { renderTaskTable(host, tree, depts); return; }
+
     var nodes = [], links = [], y = 0;
     (function place(nd, depth) {
       nd.depth = depth; nd.x = TM_COL[depth];
@@ -1174,7 +1177,7 @@ function getDocsCached_() {
     }).join('');
 
     host.innerHTML = '<div class="card dm tm">' +
-      '<div class="dm-bar"><span class="dm-hint">Click a box to open or close it · drag to move · scroll to zoom · A / F / U = Availability, Functionality, In use</span>' +
+      '<div class="dm-bar"><div class="tm-left"><span class="dm-hint">Click a box to open or close it · drag to move · scroll to zoom · A / F / U = Availability, Functionality, In use</span></div>' +
       '<div class="dm-tools"><button type="button" class="btn" data-tm-act="depts">Departments</button><button type="button" class="btn" data-tm-act="mains">Show main tasks</button><button type="button" class="btn" data-tm-act="subs">Show sub tasks</button>' +
       '<button type="button" class="btn dm-z" data-tm-act="out" aria-label="Zoom out">−</button><button type="button" class="btn dm-z" data-tm-act="in" aria-label="Zoom in">+</button>' +
       '<button type="button" class="btn" data-tm-act="reset">Reset view</button></div></div>' +
@@ -1189,7 +1192,31 @@ function getDocsCached_() {
       view.x = cx - (cx - view.x) * k / view.k; view.y = cy - (cy - view.y) * k / view.k; view.k = k; apply();
     };
     apply();
-    var toggle = function (id) { open[id] = !open[id]; renderTaskMap(host); };
+    /* After opening or closing a box: keep it where it was on screen, then glide the view so the box
+       and its next branch fill the map. */
+    var f = S.tmFocus; S.tmFocus = null;
+    var fn = f && nodes.filter(function (n) { return n.id === f.id; })[0];
+    if (fn) {
+      view.y += (f.top - fn.y) * view.k; apply();
+      var kids = f.opened && fn.children.length ? fn.children : [];
+      var x0 = fn.x, x1 = (kids.length ? kids[0].x + TM_W[kids[0].depth] : fn.x + TM_W[fn.depth]);
+      var y0 = kids.length ? Math.min(fn.y, kids[0].y) : fn.y, y1 = kids.length ? Math.max(fn.y, kids[kids.length - 1].y) + TM_H : fn.y + TM_H;
+      var vb = vp.getBoundingClientRect(), pad = 40;
+      var k = f.opened ? Math.max(0.6, Math.min(1.25, (vb.width - pad * 2) / (x1 - x0), (vb.height - pad * 2) / (y1 - y0))) : view.k;
+      var tx = vb.width / 2 - (x0 + x1) / 2 * k;
+      var ty = (y1 - y0) * k > vb.height - pad * 2 ? pad - y0 * k : vb.height / 2 - (y0 + y1) / 2 * k;
+      if (!f.opened) tx = view.x;
+      requestAnimationFrame(function () {
+        canvas.classList.add('tm-glide');
+        view.x = tx; view.y = ty; view.k = k; apply();
+        setTimeout(function () { canvas.classList.remove('tm-glide'); }, 650);
+      });
+    }
+    var toggle = function (id) {
+      var el = vp.querySelector('[data-tm="' + id + '"]');
+      S.tmFocus = { id: id, opened: !open[id], top: el ? parseFloat(el.style.top) : 0 };
+      open[id] = !open[id]; renderTaskMap(host);
+    };
     vp.addEventListener('click', function (e) { var nd = e.target.closest('[data-tm]'); if (nd && !vp.dragged) toggle(nd.getAttribute('data-tm')); });
     vp.addEventListener('keydown', function (e) {
       var nd = e.target.closest('[data-tm]');
@@ -1231,6 +1258,66 @@ function getDocsCached_() {
     });
   }
 
+  /* Table view: one row per department (y axis), Main / Sub / Final task columns (x axis).
+     Each cell: how many tasks + their average progress. Final tasks: share of A / F / U ticks done.
+     Click a department to open its task list. */
+  function renderTaskTable(host, tree, depts) {
+    var avg = function (a) { a = a.filter(isNum); return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; };
+    var rowP = function (t) { return avg(t.vals.map(function (v) { return numOf(v.v); })); };
+    var stats = depts.map(function (d, di) {
+      var subs = [], fins = [];
+      d.mains.forEach(function (m) { m.subs.forEach(function (s) { subs.push(s); s.finals.forEach(function (f) { fins.push(f); }); }); });
+      var ticks = 0, on = 0;
+      fins.forEach(function (f) { f.vals.forEach(function (v) { ticks++; if (/^true$/i.test(v.v)) on++; }); });
+      return {
+        main: { n: d.mains.length, p: avg(d.mains.map(rowP)) },
+        sub: { n: subs.length, p: avg(subs.map(rowP)) },
+        fin: { n: fins.length, p: ticks ? on / ticks * 100 : null, on: on, of: ticks },
+        all: tree.children[di].p
+      };
+    });
+    var cell = function (c, key, tip) {
+      if (!c.n) return '<td class="tt-c tt-none">–</td>';
+      var r = c.p === null ? null : Math.round(c.p);
+      return '<td class="tt-c tt-k-' + key + '" title="' + esc((c.n + ' task' + (c.n === 1 ? '' : 's')) + (tip ? ' · ' + tip : '')) + '"><div class="tt-cell"><span class="tt-n">' + c.n + '</span>' +
+        '<span class="tt-bar"><s style="width:' + (r === null ? 0 : Math.max(2, r)) + '%"></s></span><em>' + pct(r) + '</em></div></td>';
+    };
+    var pill = function (v) { var z = level(v); return v === null ? '<span class="tk-na">–</span>' : '<span class="tt-pill ' + (z ? z.cls : '') + '">' + Math.round(v) + '%</span>'; };
+    var tot = function (k) {
+      var n = stats.reduce(function (a, s) { return a + s[k].n; }, 0);
+      if (k === 'fin') { var on = stats.reduce(function (a, s) { return a + s.fin.on; }, 0), of = stats.reduce(function (a, s) { return a + s.fin.of; }, 0); return { n: n, p: of ? on / of * 100 : null }; }
+      return { n: n, p: avg(stats.filter(function (s) { return s[k].n; }).map(function (s) { return s[k].p; })) };
+    };
+    var rows = depts.map(function (d, di) {
+      var s = stats[di], z = level(s.all);
+      return '<tr data-tk-dept="' + esc(d.name) + '" tabindex="0" title="Open ' + esc(d.name) + '">' +
+        '<td class="tt-no">' + (di + 1) + '</td><td class="tt-name">' + esc(d.name) + '</td>' +
+        cell(s.main, 'main', 'average A / F / U') +
+        cell(s.sub, 'sub', 'average A / F / U') +
+        cell(s.fin, 'fin', s.fin.n ? s.fin.on + ' of ' + s.fin.of + ' A / F / U ticks done' : '') +
+        '<td class="tt-all">' + pill(s.all) + '</td></tr>';
+    }).join('');
+    var T = { main: tot('main'), sub: tot('sub'), fin: tot('fin') };
+    var allAvg = avg(stats.map(function (s) { return s.all; }));
+
+    host.innerHTML = '<div class="card dm tm tt">' +
+      '<div class="dm-bar"><div class="tm-left"><span class="dm-hint">Number of tasks and progress at each level · Final = A / F / U ticks done · click a department to open it</span></div></div>' +
+      '<div class="table-wrap tt-wrap"><table class="tt-table"><thead><tr><th class="tt-no">No</th><th class="tt-name">Department</th><th class="tt-h tt-k-main"><i></i>Main Tasks</th><th class="tt-h tt-k-sub"><i></i>Sub Tasks</th><th class="tt-h tt-k-fin"><i></i>Final Tasks</th><th class="tt-all">Overall</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="6" class="tk-na">No tasks entered yet.</td></tr>') + '</tbody>' +
+      '<tfoot><tr><td></td><td class="tt-name">All departments</td>' + cell(T.main, 'main') + cell(T.sub, 'sub') + cell(T.fin, 'fin') +
+      '<td class="tt-all">' + pill(allAvg) + '</td></tr></tfoot></table></div></div>';
+
+    var open = function (e) {
+      if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+      var r = e.target.closest('tr[data-tk-dept]');
+      if (!r) return;
+      e.preventDefault(); e.stopPropagation();
+      S.tkDept = r.getAttribute('data-tk-dept'); S.tkMode = 'list'; renderTasks();
+    };
+    var wrap = host.querySelector('.tt-wrap');
+    wrap.addEventListener('click', open); wrap.addEventListener('keydown', open);
+  }
+
   /* List / Map switch for Task Breakdown */
   function tkModeSwitch() {
     return '<div class="toggle tk-mode" role="group" aria-label="Task view"><button type="button" data-tk-mode="list" aria-pressed="' + (S.tkMode !== 'map') + '">☰ List</button><button type="button" data-tk-mode="map" aria-pressed="' + (S.tkMode === 'map') + '">⟡ Map</button></div>';
@@ -1257,10 +1344,10 @@ function getDocsCached_() {
       return p;
     };
 
-    var side = '<aside class="card tk-side"><div class="tk-sidehead"><div class="x-lab">Departments</div>' + (S.tkHide ? '' : '<button type="button" class="tk-mapic2" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" title="All departments map">' + icon('🧭', 15) + '<span>Map View</span></button>') + '<button type="button" class="tk-fold" data-tk-side="1" aria-label="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '" title="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '">' + (S.tkHide ? '›' : '‹') + '</button></div><div class="tk-list">' +
+    var side = '<aside class="card tk-side"><div class="tk-sidehead">' + (S.tkHide ? '' : '<button type="button" class="tk-mapic2 tk-tblic" data-tk-table="1" aria-pressed="' + (S.tkMode === 'table') + '" title="All departments table">' + icon('📋', 15) + '<span>Table View</span></button><button type="button" class="tk-mapic2" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" title="All departments map">' + icon('🧭', 15) + '<span>Map View</span></button>') + '<button type="button" class="tk-fold" data-tk-side="1" aria-label="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '" title="' + (S.tkHide ? 'Show departments' : 'Hide departments') + '">' + (S.tkHide ? '›' : '‹') + '</button></div><div class="tk-list">' +
       depts.map(function (x, i) {
         var p = deptPct(x), z = level(p);
-        return '<button type="button" class="tk-dept tk-dept3 tk-dept4" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && x === d) + '" title="' + esc(x.name) + '">' +
+        return '<button type="button" class="tk-dept tk-dept3 tk-dept4" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && S.tkMode !== 'table' && x === d) + '" title="' + esc(x.name) + '">' +
           '<span class="tk-dno">' + (i + 1) + '</span><span class="tk-dn">' + esc(x.name) + '</span>' + (x.mains.length ? '<span class="tk-dp ' + (z ? z.cls : '') + '">' + pct(p) + '</span>' : '') + '</button>';
       }).join('') + '</div></aside>';
     /* One gauge on top: average progress of every department. */
@@ -1281,9 +1368,10 @@ function getDocsCached_() {
       var rz = level(avgP);
       var rail = '<div class="tk-rail"><div class="tk-railavg ' + (rz ? rz.cls : '') + '" data-tip="Overall Progress ' + pct(avgP === null ? null : Math.round(avgP)) + '" style="--p:' + gn + '"><b>' + (avgP === null ? '–' : Math.round(avgP)) + '</b></div>' +
         '<button type="button" class="tk-ricon tk-rmap" data-tk-map="1" aria-pressed="' + (S.tkMode === 'map') + '" aria-label="All departments map" data-tip="Map View">' + icon('🧭', 16) + '</button>' +
+        '<button type="button" class="tk-ricon tk-rmap tk-rtbl" data-tk-table="1" aria-pressed="' + (S.tkMode === 'table') + '" aria-label="All departments table" data-tip="Table View">' + icon('📋', 16) + '</button>' +
         depts.map(function (x) {
           var p = deptPct(x), z = level(p);
-          return '<button type="button" class="tk-ricon ' + (z ? z.cls : '') + '" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && x === d) + '" aria-label="' + esc(x.name) + '" data-tip="' + esc(x.name) + ' · ' + pct(p === null ? null : Math.round(p)) + '">' + deptIcon(x.name) + '<i></i></button>';
+          return '<button type="button" class="tk-ricon ' + (z ? z.cls : '') + '" data-tk-dept="' + esc(x.name) + '" aria-pressed="' + (S.tkMode !== 'map' && S.tkMode !== 'table' && x === d) + '" aria-label="' + esc(x.name) + '" data-tip="' + esc(x.name) + ' · ' + pct(p === null ? null : Math.round(p)) + '">' + deptIcon(x.name) + '<i></i></button>';
         }).join('') + '</div>';
       side = side.replace('<div class="tk-list">', rail + '<div class="tk-list">');
     }
@@ -1358,19 +1446,20 @@ function getDocsCached_() {
       (rows || '<tr><td colspan="12" class="tk-na">No tasks entered yet.</td></tr>') + '</tbody></table></div>';
 
     $('app').innerHTML = viewSwitch() + '<div class="tk' + (S.tkHide ? ' tk-hide' : '') + '">' + side +
-      (S.tkMode === 'map' ? '<section class="tk-mapbody"><div id="tm-host"></div></section></div>' :
+      (S.tkMode === 'map' || S.tkMode === 'table' ? '<section class="tk-mapbody"><div id="tm-host"></div></section></div>' :
       !d.mains.length ? '<section class="card tk-body"><div class="hd-name"><h2>' + esc(d.name) + '</h2></div></section></div>' :
       '<section class="card tk-body">' + head +
       '<div class="tk-tools"><label class="tk-switch"><input type="checkbox" data-tk-dates="1"' + (!S.tkDates ? '' : ' checked') + '> Show Date &amp; Week No</label><span class="tk-gap"></span><button type="button" class="btn" data-tk-all="1"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg> Expand all</button><button type="button" class="btn" data-tk-all="0"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg> Collapse all</button></div>' +
       table + '</section></div>');
     bindViewSwitch();
-    if (S.tkMode === 'map') renderTaskMap($('tm-host'));
+    if (S.tkMode === 'map' || S.tkMode === 'table') renderTaskMap($('tm-host'));
     var box = $('app').querySelector('.tk');
     var act = function (e) {
       if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
       var b = e.target.closest('[data-tk-dept]');
       if (b) { if (e.type === 'keydown') return; S.tkDept = b.getAttribute('data-tk-dept'); S.tkMode = 'list'; renderTasks(); return; }
       if (e.type === 'click' && e.target.closest('[data-tk-map]')) { S.tkMode = 'map'; renderTasks(); return; }
+      if (e.type === 'click' && e.target.closest('[data-tk-table]')) { S.tkMode = 'table'; renderTasks(); return; }
       var fb = e.target.closest('[data-tk-filter]');
       if (fb) { if (e.type === 'keydown') return; var fv = fb.getAttribute('data-tk-filter'); S.tkFilter = S.tkFilter === fv ? '' : fv; renderTasks(); return; }
       if (e.type === 'click' && e.target.closest('[data-tk-side]')) { S.tkHide = !S.tkHide; renderTasks(); return; }
