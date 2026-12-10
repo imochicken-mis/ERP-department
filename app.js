@@ -1278,11 +1278,14 @@ function getDocsCached_() {
     });
     var cell = function (c, key, tip) {
       if (!c.n) return '<td class="tt-c tt-none">–</td>';
-      var r = c.p === null ? null : Math.round(c.p);
+      var r = c.p === null ? null : Math.round(c.p), z = level(c.p);
       return '<td class="tt-c tt-k-' + key + '" title="' + esc((c.n + ' task' + (c.n === 1 ? '' : 's')) + (tip ? ' · ' + tip : '')) + '"><div class="tt-cell"><span class="tt-n">' + c.n + '</span>' +
         '<span class="tt-bar"><s style="width:' + (r === null ? 0 : Math.max(2, r)) + '%"></s></span><em>' + pct(r) + '</em></div></td>';
     };
-    var pill = function (v) { var z = level(v); return v === null ? '<span class="tk-na">–</span>' : '<span class="tt-pill ' + (z ? z.cls : '') + '">' + Math.round(v) + '%</span>'; };
+    var pill = function (v, tip) { var z = level(v); return v === null ? '<span class="tk-na">–</span>' : '<span class="tt-pill ' + (z ? z.cls : '') + '" tabindex="0" data-tt="' + esc(tip || '') + '">' + Math.round(v) + '%</span>'; };
+    var r0 = function (v) { return v === null ? '–' : Math.round(v) + '%'; };
+    var afu = function (a, fv, u) { return 'Availability ' + r0(a) + '  ·  Functionality ' + r0(fv) + '  ·  In use ' + r0(u); };
+    var NOTE = 'Department progress from its sheet (based on A / F / U).';
     var tot = function (k) {
       var n = stats.reduce(function (a, s) { return a + s[k].n; }, 0);
       if (k === 'fin') { var on = stats.reduce(function (a, s) { return a + s.fin.on; }, 0), of = stats.reduce(function (a, s) { return a + s.fin.of; }, 0); return { n: n, p: of ? on / of * 100 : null }; }
@@ -1295,7 +1298,7 @@ function getDocsCached_() {
         cell(s.main, 'main', 'average A / F / U') +
         cell(s.sub, 'sub', 'average A / F / U') +
         cell(s.fin, 'fin', s.fin.n ? s.fin.on + ' of ' + s.fin.of + ' A / F / U ticks done' : '') +
-        '<td class="tt-all">' + pill(s.all) + '</td></tr>';
+        '<td class="tt-all" title="">' + pill(s.all, 'Overall ' + r0(s.all) + '\n' + afu(numOf(d.a), numOf(d.f), numOf(d.u)) + '\n' + NOTE) + '</td></tr>';
     }).join('');
     var T = { main: tot('main'), sub: tot('sub'), fin: tot('fin') };
     var allAvg = avg(stats.map(function (s) { return s.all; }));
@@ -1305,7 +1308,7 @@ function getDocsCached_() {
       '<div class="table-wrap tt-wrap"><table class="tt-table"><thead><tr><th class="tt-no">No</th><th class="tt-name">Department</th><th class="tt-h tt-k-main"><i></i>Main Tasks</th><th class="tt-h tt-k-sub"><i></i>Sub Tasks</th><th class="tt-h tt-k-fin"><i></i>Final Tasks</th><th class="tt-all">Overall</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="6" class="tk-na">No tasks entered yet.</td></tr>') + '</tbody>' +
       '<tfoot><tr><td></td><td class="tt-name">All departments</td>' + cell(T.main, 'main') + cell(T.sub, 'sub') + cell(T.fin, 'fin') +
-      '<td class="tt-all">' + pill(allAvg) + '</td></tr></tfoot></table></div></div>';
+      '<td class="tt-all">' + pill(allAvg, 'Overall ' + r0(allAvg) + ' (average of all departments)\n' + afu(avg(depts.map(function (d) { return numOf(d.a); })), avg(depts.map(function (d) { return numOf(d.f); })), avg(depts.map(function (d) { return numOf(d.u); }))) + '\n' + NOTE) + '</td></tr></tfoot></table></div></div>';
 
     var open = function (e) {
       if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;

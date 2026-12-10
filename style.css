@@ -1580,3 +1580,30 @@ tr[aria-expanded]:hover td { filter: none; background-image: linear-gradient(0de
 /* ===== Map view: glide to the opened branch ===== */
 .dm-canvas.tm-glide { transition: transform .6s cubic-bezier(.22,.8,.24,1); }
 @media (prefers-reduced-motion: reduce) { .dm-canvas.tm-glide { transition: none; } }
+
+/* ===== Task table: fit every department on screen; stretch rows when there is room ===== */
+.tt-table { height: 100%; }
+.tt-table tbody td { padding-top: 2px; padding-bottom: 2px; }
+.tt-table th { padding-top: 9px; padding-bottom: 9px; }
+
+/* ===== Overall: tooltip explaining the figure ===== */
+.tt-table td.tt-all { position: relative; }
+.tt-table td.tt-all:hover, .tt-table td.tt-all:focus-within { z-index: 6; }
+.tt-pill[data-tt] { position: relative; cursor: help; }
+.tt-pill[data-tt]:hover::after, .tt-pill[data-tt]:focus-visible::after {
+  content: attr(data-tt); position: absolute; right: calc(100% + 12px); top: 50%; transform: translateY(-50%);
+  width: max-content; max-width: 380px; white-space: pre-line; text-align: left; z-index: 20;
+  background: #0f172a; color: #e2e8f0; font-size: 12px; font-weight: 500; line-height: 1.5; letter-spacing: 0;
+  padding: 9px 12px; border-radius: 8px; box-shadow: 0 8px 24px rgba(15,23,42,.25); pointer-events: none; }
+.tt-pill[data-tt]:hover::first-line { font-weight: 800; }
+:root[data-theme="dark"] .tt-pill[data-tt]:hover::after, :root[data-theme="dark"] .tt-pill[data-tt]:focus-visible::after { background: #e2e8f0; color: #0f172a; }
+.tt-table tfoot .tt-pill[data-tt]:hover::after, .tt-table tfoot .tt-pill[data-tt]:focus-visible::after { top: auto; bottom: 0; transform: none; }
+
+/* ===== Task table: task count in black ===== */
+.tt-table tbody .tt-n { color: #0f172a; font-weight: 800; }
+:root[data-theme="dark"] .tt-table tbody .tt-n { color: #fff; }
+
+/* ===== All departments row: one solid colour, no progress fill ===== */
+.tt-table tfoot td.tt-tint { background: var(--brand) !important; }
+:root[data-theme="dark"] .tt-table tfoot td.tt-tint { background: linear-gradient(90deg, #2b3a7a, #233066) !important; }
+:root[data-theme="dark"] .tt-table tfoot td, :root[data-theme="dark"] .tt-table tfoot td.tt-tint { background: #26336f !important; }
