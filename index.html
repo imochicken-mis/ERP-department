@@ -5,10 +5,12 @@
 <base target="_top">
 <title>ERP Implementation Dashboard</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="portal.css">
 
 </head>
-<body>
-<div class="wrap">
+<body class="pt-locked">
+<div id="portal"></div>
+<div class="wrap" id="dash" hidden>
   <header class="top">
     <div class="brand">
       <img id="logo" class="brand-logo" alt="" hidden>
@@ -28,6 +30,7 @@
       </nav>
       <div id="viewslot"></div>
       <span id="updated"></span>
+      <button class="btn" id="home-btn" type="button" title="Back to the home screen">⌂ Home</button>
       <button class="btn" id="refresh" type="button">Refresh</button>
       <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">◐ Dark</button>
     </div>
@@ -55,5 +58,6 @@
 <div class="modal" id="modal" hidden></div>
 
 <script src="app.js"></script>
+<script src="portal.js"></script>
 </body>
 </html>

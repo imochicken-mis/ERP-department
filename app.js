@@ -1842,6 +1842,7 @@ function getDocsCached_() {
     var sig = JSON.stringify(data.tabs);     // animate only on first load or when the sheet actually changed
     render(sig !== S.sig);
     S.sig = sig;
+    try { document.dispatchEvent(new CustomEvent('erp:data')); } catch (e) {}   // lets the home screen show live figures
   }
 
   /* ---------- theme ---------- */
@@ -1872,9 +1873,15 @@ function getDocsCached_() {
       return;
     }
     // Reads the sheet figures from the Apps Script data feed; asks for the name + logo only once.
-    fetch(DATA_URL + (S.brand ? '' : '?brand=1'), { cache: 'no-store' })
+    // Every request carries the login token from portal.js; the feed answers AUTH when it is missing or expired.
+    var tok = window.ERP_AUTH ? window.ERP_AUTH.token() : '';
+    fetch(DATA_URL + '?token=' + encodeURIComponent(tok) + (S.brand ? '' : '&brand=1'), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('Data feed returned HTTP ' + r.status); return r.json(); })
-      .then(function (d) { if (d && d.error) throw new Error(d.error); onData(d); })
+      .then(function (d) {
+        if (d && d.error === 'AUTH') { $('refresh').disabled = false; if (window.ERP_AUTH) window.ERP_AUTH.expired(); return; }
+        if (d && d.error) throw new Error(d.error);
+        onData(d);
+      })
       .catch(function (e) {
         onError({ message: (e && e.message) || 'Could not reach the data feed' });
       });
@@ -1929,6 +1936,16 @@ function getDocsCached_() {
     render(true);
     window.scrollTo(0, 0);
   });
-  setInterval(load, REFRESH_MS);
-  load();
+  /* Started by portal.js after a successful login (the data feed needs the login token). */
+  var started = false;
+  window.ERP = {
+    url: DATA_URL,
+    start: function () { if (started) return; started = true; setInterval(load, REFRESH_MS); load(); },
+    // Latest-week figures for the home and KPI screens (null until the data has loaded).
+    summary: function () {
+      var m = S.model; if (!m) return null;
+      var w = m.latest, T = m.T;
+      return { overall: at(T.overall, w).v, avail: at(T.avail, w).v, func: at(T.func, w).v, inUse: at(T.inUse, w).v, depts: m.depts.length, week: m.weeks[w] ? m.weeks[w].label : '' };
+    }
+  };
 })();
