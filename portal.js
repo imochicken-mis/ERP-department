@@ -1,4 +1,4 @@
-/* ERP Implementation Dashboard: login, home and KPI screens (runs after app.js) */
+/* ERP Implementation Dashboard: login screen (runs after app.js) */
 (function () {
   'use strict';
 
@@ -11,40 +11,6 @@
   };
   var isNum = function (v) { return typeof v === 'number' && isFinite(v); };
   var portal = $('portal'), dash = $('dash');
-
-  /* ---------- the five ERP Division KPIs (from the KPI sheet) ---------- */
-  var KPIS = [
-    { no: 1, name: 'ERP System Uptime', icon: 'pulse',
-      objective: 'Ensure the ERP system is available for all departments without interruption.',
-      specific: 'Measure the percentage of time the ERP system is operational.',
-      formula: 'System Uptime % = (Total System Available Time ÷ Total System Time) × 100',
-      why: 'Higher system uptime ensures smooth operations in production, sales, purchasing and dispatch.',
-      target: '≥ 99%', status: 'Not actively monitored', note: 'Data can be retrieved from system records', tone: 'risk' },
-    { no: 2, name: 'ERP Issue Resolution Time', icon: 'clock',
-      objective: 'Improve support efficiency by resolving ERP issues faster.',
-      specific: 'Measure the average time taken to resolve ERP user issues.',
-      formula: 'Average Resolution Time = Total Time Taken to Resolve Issues ÷ Total Number of Issues',
-      why: 'Quick issue resolution prevents delays in operations and improves user productivity.',
-      target: 'Within agreed SLA', status: 'Trackable', note: 'Through the Issue Register', tone: 'warn' },
-    { no: 3, name: 'ERP User Adoption Rate', icon: 'users',
-      objective: 'Increase the number of employees actively using the ERP system instead of manual processes.',
-      specific: 'Measure the percentage of assigned users who actively use the ERP system for daily operations.',
-      formula: 'ERP User Adoption Rate % = (Active ERP Users ÷ Total ERP Users) × 100',
-      why: 'Higher ERP usage improves data accuracy and reduces manual work across departments.',
-      target: '≥ 95%', status: 'Ready for assessment', note: 'Through the MIS "In use" data', tone: 'good', live: 'inUse' },
-    { no: 4, name: 'ERP Data Accuracy Rate', icon: 'shield',
-      objective: 'Improve the reliability of ERP data across departments.',
-      specific: 'Measure the percentage of correct data recorded in ERP.',
-      formula: 'Data Accuracy % = (Correct Records ÷ Total Records Checked) × 100',
-      why: 'Accurate data helps management make correct business decisions.',
-      target: '≥ 98%', status: 'Measurable', note: 'Records can be sampled and checked', tone: 'info' },
-    { no: 5, name: 'ERP Process Automation', icon: 'gear',
-      objective: 'Increase automation of manual processes through ERP.',
-      specific: 'Track the number of business processes automated using ERP.',
-      formula: 'Number of Processes Automated per Year',
-      why: 'Automation improves efficiency and reduces manual errors.',
-      target: 'More every year', status: 'Almost there', note: 'At the MIS Dashboard', tone: 'warn' }
-  ];
 
   var ICONS = {
     pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
@@ -82,7 +48,7 @@
   window.ERP_AUTH = {
     token: function () { var a = getAuth(); return a ? a.token : ''; },
     expired: function () {
-      if (!getAuth() && portal.querySelector('.pt-login')) return;           // already on the login screen
+      if (!getAuth() && portal.querySelector('.lg')) return;           // already on the login screen
       clearAuth(); route('Your session has ended. Please sign in again.');
     }
   };
@@ -102,64 +68,223 @@
   }
   function logoHtml() { return brand.logo ? '<img src="' + esc(brand.logo) + '" alt="' + esc(brand.name) + ' logo">' : '<span class="pt-logo-txt">Imo</span>'; }
 
-  /* ---------- routing: login | #home | #kpis | #dashboard ---------- */
-  function show(view) {
-    var isDash = view === 'dashboard';
-    dash.hidden = !isDash;
-    portal.hidden = isDash;
-    document.body.classList.toggle('pt-locked', !isDash);
-    if (isDash) {
-      window.scrollTo(0, 0);
-      setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 60);    // charts measure their size when visible
-    }
-  }
+  /* ---------- routing: login screen until signed in, then the dashboard ---------- */
   function route(msg) {
-    if (!getAuth()) { renderLogin(msg); show('login'); return; }
+    var signedIn = !!getAuth();
+    dash.hidden = !signedIn;
+    portal.hidden = signedIn;
+    document.body.classList.toggle('pt-locked', !signedIn);
+    if (!signedIn) { renderLogin(msg); return; }
+    portal.innerHTML = '';
     if (window.ERP) window.ERP.start();
-    var h = (location.hash || '').replace('#', '');
-    if (h === 'dashboard') show('dashboard');
-    else if (h === 'kpis') { renderKpis(); show('kpis'); }
-    else { renderHome(); show('home'); }
+    window.scrollTo(0, 0);
+    setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 60);    // charts measure their size when visible
   }
-  function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }
-  window.addEventListener('hashchange', function () { route(); });
 
   /* ---------- login screen ---------- */
-  var ORBIT = ['Finance', 'Sales', 'Production', 'Farms', 'Stores', 'QA', 'Procurement', 'HR', 'Live Bird', 'Feed Mill'];
+  ICONS.sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+  ICONS.moon = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>';
+  var DEPTS = [   // data hubs on the ridges (names not shown)
+   'Finance', 'Sales', 'Production', 'Farms', 'Stores', 'QA', 'Procurement', 'HR', 'Live Bird', 'Feed Mill'];
+  var isDark = function () { return document.documentElement.getAttribute('data-theme') === 'dark'; };
+
+  /* Background: a landscape of data points (rolling hills) with a network of departments on the ridges.
+     Moving the mouse shifts the view; moving or clicking sends a ripple through the hills. */
+  function startScene(cv, host) {
+    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = 1;
+    var COLS = 64, ROWS = 34, X0 = -7, X1 = 7, Z0 = 1.6, Z1 = 15;
+    var mx = 0.5, my = 0.5, tx = 0.5, ty = 0.5, ripples = [], proj = [], lastMove = 0;
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // departments: five on each side of the card, linked into one network
+    var nodes = DEPTS.map(function (n, i) {
+      var left = i < 5, k = left ? i : i - 5;
+      return { name: n, left: left, k: k, z: k % 2 ? 10.1 : 11.7, ph: i * 0.7 };
+    });
+    var links = [];
+    for (var li = 0; li < nodes.length - 1; li++) links.push([li, li + 1, 1]);          // chain, crossing behind the card
+    [[0, 2], [1, 3], [2, 4], [5, 7], [6, 8], [7, 9], [3, 6]].forEach(function (l) { links.push([l[0], l[1], 0.5]); });
+    var ptr = { x: -999, y: -999 };
+    function size() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2); W = host.clientWidth; H = host.clientHeight;
+      cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    }
+    function height(x, z, t) {
+      var h = 0.42 * Math.sin(x * 0.55 + t * 0.22) * Math.cos(z * 0.45 - t * 0.17)
+            + 0.22 * Math.sin(x * 1.35 - z * 0.9 + t * 0.38)
+            + 2.5 * Math.exp(-Math.pow(z - 11.5, 2) / 6) * (0.3 + 0.7 * Math.abs(Math.sin(x * 0.42 + 1.1))) * (0.8 + 0.2 * Math.sin(x * 2.3));
+      for (var i = 0; i < ripples.length; i++) {
+        var r = ripples[i], age = t - r.t, d = Math.sqrt((x - r.x) * (x - r.x) + (z - r.z) * (z - r.z));
+        h += r.a * Math.sin(d * 3.2 - age * 5) * Math.exp(-age * 0.9) * Math.exp(-Math.pow(d - age * 1.6, 2) * 0.5);
+      }
+      return h;
+    }
+    function frame(now) {
+      if (!cv.isConnected) return;                                        // login screen has gone
+      var t = now / 1000, dark = isDark();
+      mx += (tx - mx) * 0.05; my += (ty - my) * 0.05;
+      ripples = ripples.filter(function (r) { return t - r.t < 5; });
+      var f = H * 0.95, hor = H * (0.40 + (my - 0.5) * 0.06), camX = (mx - 0.5) * 1.6, camH = 2.1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      // grid points, far rows first
+      proj = [];
+      for (var r = 0; r < ROWS; r++) {
+        var z = Z1 - (Z1 - Z0) * (r / (ROWS - 1)), row = [];
+        for (var c = 0; c < COLS; c++) {
+          var x = X0 + (X1 - X0) * (c / (COLS - 1)), y = height(x, z, t);
+          row.push({ x: x, z: z, y: y, sx: W / 2 + (x - camX) * f / z, sy: hor + (camH - y) * f / z });
+        }
+        proj.push(row);
+      }
+      var near = function (r) { return r / (ROWS - 1); };
+      var col = function (y, a) {                                         // colour by height: valley -> ridge
+        var k = Math.max(0, Math.min(1, (y + 0.4) / 2));
+        var lo = dark ? [45, 212, 191] : [13, 148, 136], hi = dark ? [167, 139, 250] : [79, 70, 229], mid = dark ? [96, 165, 250] : [37, 99, 235];
+        var m = k < 0.5 ? [lo, mid, k * 2] : [mid, hi, (k - 0.5) * 2];
+        return 'rgba(' + Math.round(m[0][0] + (m[1][0] - m[0][0]) * m[2]) + ',' + Math.round(m[0][1] + (m[1][1] - m[0][1]) * m[2]) + ',' + Math.round(m[0][2] + (m[1][2] - m[0][2]) * m[2]) + ',' + a + ')';
+      };
+      ctx.lineWidth = 1;
+      for (r = 0; r < ROWS; r++) {                                       // contour lines along each row
+        var a = (dark ? 0.06 : 0.07) + near(r) * (dark ? 0.22 : 0.2);
+        ctx.beginPath();
+        for (c = 0; c < COLS; c++) { var p = proj[r][c]; if (c) ctx.lineTo(p.sx, p.sy); else ctx.moveTo(p.sx, p.sy); }
+        ctx.strokeStyle = col(0.6, a); ctx.stroke();
+      }
+      for (c = 0; c < COLS; c += 2) {                                     // faint lines towards the horizon
+        ctx.beginPath();
+        for (r = 0; r < ROWS; r++) { p = proj[r][c]; if (r) ctx.lineTo(p.sx, p.sy); else ctx.moveTo(p.sx, p.sy); }
+        ctx.strokeStyle = col(0.3, dark ? 0.06 : 0.06); ctx.stroke();
+      }
+      for (r = 0; r < ROWS; r++) {                                       // data points
+        var s = 0.6 + near(r) * 2.1;
+        for (c = 0; c < COLS; c++) {
+          p = proj[r][c];
+          if (p.sx < -10 || p.sx > W + 10) continue;
+          ctx.fillStyle = col(p.y, 0.25 + near(r) * 0.6);
+          ctx.beginPath(); ctx.arc(p.sx, p.sy, s * (0.7 + Math.max(0, p.y) * 0.25), 0, 6.283); ctx.fill();
+        }
+      }
+      // data network: hexagon hubs on the ridges, data pulses travelling between them
+      var acc = dark ? [94, 234, 212] : [13, 148, 136], pk = dark ? '#bfdbfe' : '#2563eb';
+      var rgba = function (c, al) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + al + ')'; };
+      // spread each group evenly in the space left / right of the card, so labels never overlap or hide
+      var card = host.querySelector('.lg-card'), cr = card ? card.getBoundingClientRect() : { left: W * 0.4, right: W * 0.6 };
+      var zone = function (left) { return left ? [70, Math.max(160, cr.left - 70)] : [Math.min(W - 160, cr.right + 70), W - 70]; };
+      var pts = nodes.map(function (n) {
+        var zn = zone(n.left), fx = zn[0] + (zn[1] - zn[0]) * (n.k / 4);
+        n.x = camX + (fx - W / 2) * n.z / f;
+        var y = height(n.x, n.z, t);
+        return { sx: W / 2 + (n.x - camX) * f / n.z, sy: hor + (camH - y) * f / n.z - 16 };
+      });
+      var hot = -1, hd = 70 * 70;
+      pts.forEach(function (p, i) { var d = (p.sx - ptr.x) * (p.sx - ptr.x) + (p.sy - ptr.y) * (p.sy - ptr.y); if (d < hd) { hd = d; hot = i; } });
+      var curve = function (A, B, u) {                                     // point on a gently arched link
+        var cx = (A.sx + B.sx) / 2, cy = Math.min(A.sy, B.sy) - 26 - Math.abs(A.sx - B.sx) * 0.06, v = 1 - u;
+        return { x: v * v * A.sx + 2 * v * u * cx + u * u * B.sx, y: v * v * A.sy + 2 * v * u * cy + u * u * B.sy, cx: cx, cy: cy };
+      };
+      links.forEach(function (l, j) {
+        var A = pts[l[0]], B = pts[l[1]], m = curve(A, B, 0.5), lit = hot === l[0] || hot === l[1];
+        ctx.beginPath(); ctx.moveTo(A.sx, A.sy); ctx.quadraticCurveTo(m.cx, m.cy, B.sx, B.sy);
+        ctx.setLineDash(l[2] < 1 ? [2, 5] : []);
+        ctx.lineWidth = lit ? 1.6 : 1; ctx.strokeStyle = rgba(acc, (lit ? 0.75 : 0.32) * l[2]); ctx.stroke();
+        ctx.setLineDash([]);
+        if (l[2] < 1 && !lit) return;
+        for (var q = 0; q < 2; q++) {                                         // two pulses per link, with a short trail
+          var u0 = ((t * 0.28 + j * 0.37 + q * 0.5) % 1);
+          for (var tr = 0; tr < 4; tr++) {
+            var u = u0 - tr * 0.025; if (u < 0) continue;
+            var P = curve(A, B, u);
+            ctx.fillStyle = tr ? rgba(dark ? [191, 219, 254] : [37, 99, 235], 0.35 - tr * 0.08) : pk;
+            ctx.beginPath(); ctx.arc(P.x, P.y, tr ? 1.8 - tr * 0.3 : 2.4, 0, 6.283); ctx.fill();
+          }
+        }
+      });
+      var hex = function (x, y, r) { ctx.beginPath(); for (var k = 0; k < 6; k++) { var an = Math.PI / 6 + k * Math.PI / 3; ctx[k ? 'lineTo' : 'moveTo'](x + r * Math.cos(an), y + r * Math.sin(an)); } ctx.closePath(); };
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      pts.forEach(function (p, i) {
+        var n = nodes[i], on = i === hot, wave = (t * 0.45 + n.ph) % 1;
+        if (p.sx < 20 || p.sx > W - 20) return;
+        ctx.strokeStyle = rgba(acc, 0.5 * (1 - wave)); ctx.lineWidth = 1;            // expanding halo
+        hex(p.sx, p.sy, 9 + wave * 16); ctx.stroke();
+        hex(p.sx, p.sy, on ? 13 : 9);
+        ctx.fillStyle = dark ? 'rgba(8,15,35,.85)' : 'rgba(255,255,255,.9)'; ctx.fill();
+        ctx.lineWidth = on ? 2 : 1.4; ctx.strokeStyle = rgba(acc, on ? 1 : 0.85); ctx.stroke();
+        ctx.fillStyle = rgba(acc, 1); ctx.beginPath(); ctx.arc(p.sx, p.sy, on ? 3.5 : 2.4, 0, 6.283); ctx.fill();
+      });
+      if (!still) requestAnimationFrame(frame);
+    }
+    // ripple at the grid point nearest the pointer
+    function ripple(e, amp) {
+      var best = null, bd = 1e9, rect = cv.getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top;
+      for (var r = 0; r < proj.length; r += 2) for (var c = 0; c < proj[r].length; c += 2) {
+        var p = proj[r][c], d = (p.sx - px) * (p.sx - px) + (p.sy - py) * (p.sy - py);
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (best && bd < 120 * 120) ripples.push({ x: best.x, z: best.z, t: performance.now() / 1000, a: amp });
+    }
+    host.addEventListener('pointermove', function (e) {
+      tx = e.clientX / W; ty = e.clientY / H;
+      var rc = cv.getBoundingClientRect(); ptr.x = e.clientX - rc.left; ptr.y = e.clientY - rc.top;
+      var n = performance.now();
+      if (n - lastMove > 260 && !e.target.closest('.lg-card')) { lastMove = n; ripple(e, 0.12); }
+    });
+    host.addEventListener('pointerdown', function (e) { if (!e.target.closest('.lg-card, .lg-theme')) ripple(e, 0.45); });
+    window.addEventListener('resize', size);
+    size(); requestAnimationFrame(frame);
+    return function () { if (still) requestAnimationFrame(frame); };     // redraw once (theme change with reduced motion)
+  }
+
   function renderLogin(msg) {
-    var nodes = ORBIT.map(function (n, i) {
-      var a = i / ORBIT.length * 360;
-      return '<span class="pt-node" style="--a:' + a + 'deg;--d:' + (i * -1.3) + 's"><i><b>' + esc(n) + '</b></i></span>';
-    }).join('');
     portal.innerHTML =
-      '<section class="pt-login" aria-label="Sign in">' +
-        '<div class="pt-aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="pt-gridbg" aria-hidden="true"></div>' +
-        '<div class="pt-side">' +
-          '<div class="pt-brandrow"><div class="pt-logo" data-pt-logo>' + logoHtml() + '</div><div><div class="pt-eyebrow" data-pt-company>' + esc(brand.name) + '</div><div class="pt-dept">MIS Department</div></div></div>' +
-          '<div class="pt-orbit" aria-hidden="true"><div class="pt-ring r1"></div><div class="pt-ring r2"></div><div class="pt-ring r3"></div>' +
-            '<div class="pt-core"><b>ERP</b><small>17 departments</small></div><div class="pt-spin">' + nodes + '</div></div>' +
-          '<h1 class="pt-hero">ERP Implementation<br><span>Progress</span></h1>' +
-          '<p class="pt-tag">Live rollout progress, department task breakdown and ERP Division KPIs in one place.</p>' +
-        '</div>' +
-        '<div class="pt-formwrap">' +
-          '<form class="pt-card" id="pt-form" novalidate autocomplete="on">' +
-            '<div class="pt-card-glow" aria-hidden="true"></div>' +
-            '<div class="pt-lockbadge">' + icon('lock') + '</div>' +
-            '<h2>Welcome back</h2><p class="pt-sub">Sign in to open the dashboard</p>' +
-            '<label class="pt-field"><span class="pt-fi">' + icon('user') + '</span><input id="pt-user" name="username" autocomplete="username" required placeholder=" " spellcheck="false"><em>Username</em></label>' +
-            '<label class="pt-field"><span class="pt-fi">' + icon('lock') + '</span><input id="pt-pass" name="password" type="password" autocomplete="current-password" required placeholder=" "><em>Password</em>' +
-              '<button type="button" class="pt-eye" id="pt-eye" aria-label="Show password">' + icon('eye') + '</button></label>' +
-            '<div class="pt-caps" id="pt-caps" hidden>' + icon('caps') + 'Caps Lock is on</div>' +
-            '<div class="pt-row"><label class="pt-switch"><input type="checkbox" id="pt-remember"><span></span>Keep me signed in</label></div>' +
-            '<div class="pt-err" id="pt-err" role="alert"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</div>' +
-            '<button type="submit" class="pt-go" id="pt-go"><span>Sign in</span>' + icon('arrow') + '<i class="pt-spinner" aria-hidden="true"></i></button>' +
-            '<div class="pt-foot">' + icon('shield') + 'Secure access · authorised users only</div>' +
+      '<section class="lg" aria-label="Sign in">' +
+        '<div class="lg-sky" aria-hidden="true"><i class="lg-glow g1"></i><i class="lg-glow g2"></i><i class="lg-stars"></i></div>' +
+        '<canvas class="lg-scene" aria-hidden="true"></canvas>' +
+        '<div class="lg-fog" aria-hidden="true"></div>' +
+        '<header class="lg-top">' +
+          '<div class="lg-title">ERP <span>Department</span></div>' +
+          '<button type="button" class="lg-theme" id="lg-theme" aria-label="Switch theme"><span class="lg-knob">' + icon(isDark() ? 'moon' : 'sun') + '</span></button>' +
+        '</header>' +
+        '<div class="lg-center">' +
+          '<form class="lg-card" id="pt-form" novalidate autocomplete="on">' +
+            '<i class="lg-glare" aria-hidden="true"></i><i class="lg-edge" aria-hidden="true"></i>' +
+            '<div class="lg-mark" data-pt-logo>' + logoHtml() + '</div>' +
+            '<div class="lg-company" data-pt-company>' + esc(brand.name) + '</div>' +
+            '<h2>Welcome back</h2>' +
+            '<p class="lg-sub">Sign in to the <b>ERP Implementation</b> dashboard</p>' +
+            '<label class="lg-field"><span class="lg-fi">' + icon('user') + '</span><input id="pt-user" name="username" autocomplete="username" required placeholder=" " spellcheck="false"><em>Username</em></label>' +
+            '<label class="lg-field"><span class="lg-fi">' + icon('lock') + '</span><input id="pt-pass" name="password" type="password" autocomplete="current-password" required placeholder=" "><em>Password</em>' +
+              '<button type="button" class="lg-eye" id="pt-eye" aria-label="Show password">' + icon('eye') + '</button></label>' +
+            '<div class="lg-caps" id="pt-caps" hidden>' + icon('caps') + 'Caps Lock is on</div>' +
+            '<div class="lg-err" id="pt-err" role="alert"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</div>' +
+            '<button type="submit" class="lg-go" id="pt-go"><span>Sign in</span>' + icon('arrow') + '<i class="lg-spin" aria-hidden="true"></i></button>' +
+            '<div class="lg-foot">' + icon('shield') + 'Secure access · authorised users only</div>' +
           '</form>' +
         '</div>' +
+        '<footer class="lg-bottom">' +
+          '<div class="lg-copy">&copy; 2026 Imo Chicken &amp; Agro (Pvt) Ltd. &bull; MIS Department &bull; All Rights Reserved.</div></footer>' +
       '</section>';
 
-    var user = $('pt-user'), pass = $('pt-pass'), err = $('pt-err'), go_ = $('pt-go'), form = $('pt-form');
-    setTimeout(function () { user.focus(); }, 50);
+    var host = portal.querySelector('.lg'), card = $('pt-form');
+    var redraw = startScene(portal.querySelector('.lg-scene'), host);
+
+    // glass card leans towards the pointer; a soft glare follows it
+    host.addEventListener('pointermove', function (e) {
+      var r = card.getBoundingClientRect(), cx = (e.clientX - r.left) / r.width, cy = (e.clientY - r.top) / r.height;
+      var kx = Math.max(-1, Math.min(1, e.clientX / window.innerWidth * 2 - 1)), ky = Math.max(-1, Math.min(1, e.clientY / window.innerHeight * 2 - 1));
+      card.style.setProperty('--rx', (-ky * 4).toFixed(2) + 'deg'); card.style.setProperty('--ry', (kx * 5).toFixed(2) + 'deg');
+      card.style.setProperty('--gx', (cx * 100).toFixed(1) + '%'); card.style.setProperty('--gy', (cy * 100).toFixed(1) + '%');
+    });
+    host.addEventListener('pointerleave', function () { card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); });
+
+    // theme switch (same setting as the dashboard's Light / Dark button)
+    $('lg-theme').addEventListener('click', function () {
+      var t = $('theme');
+      if (t) t.click(); else document.documentElement.setAttribute('data-theme', isDark() ? 'light' : 'dark');
+      this.querySelector('.lg-knob').innerHTML = icon(isDark() ? 'moon' : 'sun');
+      redraw();
+    });
+
+    var user = $('pt-user'), pass = $('pt-pass'), err = $('pt-err'), go_ = $('pt-go');
+    setTimeout(function () { user.focus(); }, 60);
     $('pt-eye').addEventListener('click', function () {
       var on = pass.type === 'password';
       pass.type = on ? 'text' : 'password';
@@ -171,19 +296,19 @@
     pass.addEventListener('keyup', caps); pass.addEventListener('keydown', caps);
     var fail = function (m) {
       err.textContent = m; err.hidden = false;
-      form.classList.remove('pt-shake'); void form.offsetWidth; form.classList.add('pt-shake');
+      card.classList.remove('pt-shake'); void card.offsetWidth; card.classList.add('pt-shake');
       go_.classList.remove('busy'); go_.disabled = false;
     };
-    form.addEventListener('submit', function (e) {
+    card.addEventListener('submit', function (e) {
       e.preventDefault();
-      var u = user.value.trim(), p = pass.value, remember = $('pt-remember').checked;
+      var u = user.value.trim(), p = pass.value, remember = false;                         // every login lasts one browser session (up to 12 hours)
       if (!u || !p) { fail('Enter your username and password.'); (u ? pass : user).focus(); return; }
       err.hidden = true; go_.classList.add('busy'); go_.disabled = true;
       var done = function (d) {
         if (!d || !d.token) { fail((d && d.error) || 'Could not sign in.'); pass.select(); return; }
         setAuth({ token: d.token, expires: d.expires }, remember);
-        portal.querySelector('.pt-login').classList.add('pt-out');
-        setTimeout(function () { if (location.hash && location.hash !== '#') route(); else go('home'); }, 380);
+        host.classList.add('lg-out');
+        setTimeout(function () { route(); }, 520);
       };
       if (window.__MOCK__) { setTimeout(function () { done({ token: 'mock', expires: Date.now() + 36e5 }); }, 500); return; }   // offline test copy only
       fetch(window.ERP.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ user: u, pass: p, remember: remember }) })
@@ -193,100 +318,10 @@
     });
   }
 
-  /* ---------- shared top bar for home / KPI screens ---------- */
-  function topbar(crumb) {
-    return '<header class="pt-top">' +
-      '<div class="pt-brandrow"><div class="pt-logo sm" data-pt-logo>' + logoHtml() + '</div>' +
-        '<div><div class="pt-eyebrow" data-pt-company>' + esc(brand.name) + '</div><div class="pt-title">ERP Implementation Progress' + (crumb ? '<span> / ' + esc(crumb) + '</span>' : '') + '</div></div></div>' +
-      '<div class="pt-actions">' +
-        (crumb ? '<button type="button" class="pt-btn" data-go="home">' + icon('home') + 'Home</button>' : '') +
-        '<button type="button" class="pt-btn" data-theme-toggle>◐ ' + (document.documentElement.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark') + '</button>' +
-        '<button type="button" class="pt-btn ghost" data-logout>' + icon('out') + 'Log out</button>' +
-      '</div></header>';
-  }
-  function greeting() {
-    var h = new Date().getHours();
-    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  }
-  function gaugeSvg(v) {
-    var n = isNum(v) ? Math.max(0, Math.min(100, v)) : 0;
-    return '<svg viewBox="0 0 200 112" class="pt-gauge"><defs><linearGradient id="ptg" x1="0" x2="1"><stop offset="0" stop-color="#ef4444"/><stop offset=".55" stop-color="#f59e0b"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs>' +
-      '<path d="M16 100 A84 84 0 0 1 184 100" class="pt-g-track"/><path d="M16 100 A84 84 0 0 1 184 100" class="pt-g-val" stroke="url(#ptg)" pathLength="100" stroke-dasharray="' + n + ' 100"/></svg>';
-  }
-
-  /* ---------- home ---------- */
-  function renderHome() {
-    var s = window.ERP && window.ERP.summary ? window.ERP.summary() : null;
-    var big = s && isNum(s.overall) ? Math.round(s.overall) + '%' : '<span class="pt-shim"></span>';
-    var mini = function (label, v, c) { return '<div class="pt-mini"><span>' + label + '</span><b style="color:' + c + '">' + (s && isNum(v) ? Math.round(v) + '%' : '–') + '</b><i><s style="width:' + (s && isNum(v) ? Math.max(2, v) : 0) + '%;background:' + c + '"></s></i></div>'; };
-    var d = new Date();
-    portal.innerHTML =
-      '<section class="pt-page pt-home">' + topbar('') +
-        '<div class="pt-hello"><div><div class="pt-date">' + d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + '</div>' +
-          '<h1>' + greeting() + '</h1><p>Choose where you would like to go.</p></div></div>' +
-        '<div class="pt-choices">' +
-          '<button type="button" class="pt-choice c-kpi" data-go="kpis">' +
-            '<div class="pt-ch-head"><span class="pt-ch-ic">' + icon('target') + '</span><span class="pt-ch-tag">5 KPIs</span></div>' +
-            '<h2>ERP Division KPIs</h2><p>Objectives, SMART measures and targets for the ERP Department.</p>' +
-            '<ol class="pt-kpilist">' + KPIS.map(function (k) { return '<li><span class="pt-dot t-' + k.tone + '"></span>' + esc(k.name) + '<em>' + esc(k.status) + '</em></li>'; }).join('') + '</ol>' +
-            '<span class="pt-open">Open KPIs ' + icon('arrow') + '</span>' +
-          '</button>' +
-          '<button type="button" class="pt-choice c-dash" data-go="dashboard">' +
-            '<div class="pt-ch-head"><span class="pt-ch-ic">' + icon('grid') + '</span><span class="pt-ch-tag">' + (s ? s.depts + ' departments' : 'Live') + '</span></div>' +
-            '<h2>Department Dashboard</h2><p>Executive summary, weekly tracker, scope documents and task breakdown.</p>' +
-            '<div class="pt-dashmeter"><div class="pt-gwrap">' + gaugeSvg(s && s.overall) + '<div class="pt-gnum">' + big + '<small>Overall progress' + (s && s.week ? ' · ' + esc(s.week) : '') + '</small></div></div>' +
-              '<div class="pt-minis">' + mini('Availability', s && s.avail, '#14b8a6') + mini('Functionality', s && s.func, '#f59e0b') + mini('In use', s && s.inUse, '#3b82f6') + '</div></div>' +
-            '<span class="pt-open">Open dashboard ' + icon('arrow') + '</span>' +
-          '</button>' +
-        '</div>' +
-      '</section>';
-  }
-
-  /* ---------- KPI screen ---------- */
-  function renderKpis() {
-    var s = window.ERP && window.ERP.summary ? window.ERP.summary() : null;
-    var cards = KPIS.map(function (k) {
-      var live = '';
-      if (k.live) {
-        var v = s ? s[k.live] : null;
-        live = '<div class="pt-live"><div class="pt-live-h"><span>Current "In use" (MIS)</span><b>' + (isNum(v) ? Math.round(v) + '%' : '…') + '</b></div>' +
-          '<i><s style="width:' + (isNum(v) ? Math.max(2, v) : 0) + '%"></s><u style="left:95%"></u></i><small>Marker = 95% target</small></div>';
-      } else {
-        live = '<div class="pt-live empty"><span>Data collection not started yet</span></div>';
-      }
-      return '<article class="pt-kpi k' + k.no + '">' +
-        '<div class="pt-kpi-h"><span class="pt-kpi-no">' + k.no + '</span><span class="pt-kpi-ic">' + icon(k.icon) + '</span>' +
-          '<span class="pt-status t-' + k.tone + '"><span class="pt-dot t-' + k.tone + '"></span>' + esc(k.status) + '</span></div>' +
-        '<h3>' + esc(k.name) + '</h3>' +
-        '<p class="pt-obj">' + esc(k.objective) + '</p>' +
-        '<div class="pt-meta"><div><span>Specific</span>' + esc(k.specific) + '</div></div>' +
-        '<div class="pt-formula"><span>Measurable</span><code>' + esc(k.formula) + '</code></div>' +
-        '<div class="pt-kpi-f"><div class="pt-target"><span>Target</span><b>' + esc(k.target) + '</b></div><div class="pt-src"><span>Data source</span>' + esc(k.note) + '</div></div>' +
-        live +
-        '<p class="pt-why">' + esc(k.why) + '</p>' +
-      '</article>';
-    }).join('');
-    portal.innerHTML =
-      '<section class="pt-page pt-kpis">' + topbar('ERP Division KPIs') +
-        '<div class="pt-kpihead"><div><h1>ERP Division KPIs</h1><p>Five key performance indicators with their objectives and measurement criteria. Figures will appear here as each KPI’s data is collected.</p></div>' +
-          '<div class="pt-legend"><span><span class="pt-dot t-good"></span>Ready</span><span><span class="pt-dot t-info"></span>Measurable</span><span><span class="pt-dot t-warn"></span>In progress</span><span><span class="pt-dot t-risk"></span>Not monitored</span></div></div>' +
-        '<div class="pt-kpigrid">' + cards + '</div>' +
-      '</section>';
-  }
-
-  /* ---------- events ---------- */
+  /* Log out: the button sits in the dashboard header. */
   document.addEventListener('click', function (e) {
-    var g = e.target.closest('[data-go]');
-    if (g) { e.preventDefault(); go(g.getAttribute('data-go')); return; }
-    if (e.target.closest('[data-logout]')) { clearAuth(); history.replaceState(null, '', location.pathname + location.search); route(); return; }
-    if (e.target.closest('[data-theme-toggle]')) { var t = $('theme'); if (t) t.click(); route(); }
-  });
-  var hb = $('home-btn'); if (hb) hb.addEventListener('click', function () { go('home'); });
-  document.addEventListener('erp:data', function () {
-    var h = (location.hash || '').replace('#', '');
-    if (!getAuth() || h === 'dashboard') return;
-    if (h === 'kpis') renderKpis(); else renderHome();
-    var pg = portal.querySelector('.pt-page'); if (pg) pg.classList.add('pt-still');   // data refresh: no fade-in again
+    if (!e.target.closest('[data-logout]')) return;
+    clearAuth(); history.replaceState(null, '', location.pathname + location.search); route();
   });
 
   fetchBrand();

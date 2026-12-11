@@ -55,39 +55,6 @@
   /* ================= model ================= */
   function build(data) {
     var tabs = data.tabs || {}, order = ['BA', 'AFI', 'Reports', 'Issues', 'Scope'];
-    
-// Main Drive folder that holds one folder per department (copy the ID from its link: .../folders/THIS_PART)
-var DOCS_FOLDER_ID = 'https://drive.google.com/drive/folders/1libn_1eQ7GxQw9S7YW3rRmz4Q_pfwouI?usp=sharing';
-
-// Which file in a department folder is which document (matched on the file name)
-var DOC_TYPES = { ba: /\bBA\b/i, scope: /scope/i };
-
-/** { 'finance department': { ba: {id, name, url}, scope: {...} }, ... } */
-function getDocs_() {
-  var out = {};
-  if (!DOCS_FOLDER_ID || /PASTE/.test(DOCS_FOLDER_ID)) return out;
-  var folders = DriveApp.getFolderById(DOCS_FOLDER_ID).getFolders();
-  while (folders.hasNext()) {
-    var f = folders.next(), docs = {}, files = f.getFiles();
-    while (files.hasNext()) {
-      var file = files.next(), name = file.getName();
-      Object.keys(DOC_TYPES).forEach(function (t) {
-        if (!docs[t] && DOC_TYPES[t].test(name)) docs[t] = { id: file.getId(), name: name, url: file.getUrl() };
-      });
-    }
-    out[clean_(f.getName()).toLowerCase()] = docs;
-  }
-  return out;
-}
-
-/** Same as getDocs_, but remembered for 10 minutes so Drive is not scanned on every refresh. */
-function getDocsCached_() {
-  var cache = CacheService.getScriptCache(), hit = cache.get('docs');
-  if (hit) return JSON.parse(hit);
-  var docs = getDocs_();
-  try { cache.put('docs', JSON.stringify(docs), 600); } catch (e) {}
-  return docs;
-}
     var fixed = {};                                 // figures from a tab with no week blocks (Scope): same value every week, not tracked weekly
     var depts = [], index = {}, nWeeks = 0, weeks = [];
 
@@ -973,28 +940,12 @@ function getDocsCached_() {
   function viewSwitch() {
     // The Overview / Task Breakdown switch lives in the header line (next to "Updated · Refresh").
     var slot = $('viewslot');
-    if (slot) slot.innerHTML = '<div class="toggle" id="x-view" role="group" aria-label="Executive Summary view">' +
+    if (slot) slot.innerHTML = '<div class="toggle x-summary-controls" id="x-view" role="group" aria-label="Executive Summary controls">' +
       '<button type="button" data-v="overview" aria-pressed="' + (S.sumView !== 'tasks') + '">' + icon('📊', 15) + ' Overview</button>' +
-      '<button type="button" data-v="tasks" aria-pressed="' + (S.sumView === 'tasks') + '">' + icon('🗂️', 15) + ' Task Breakdown</button></div>';
+      '<button type="button" data-v="tasks" aria-pressed="' + (S.sumView === 'tasks') + '">' + icon('🗂️', 15) + ' Task Breakdown</button>' +
+      '</div>';
     // Task Breakdown with the department panel collapsed: the overall bar keeps its own row.
     return S.sumView === 'tasks' && S.tkHide ? '<div class="x-viewbar">' + allDeptStrip() + '</div>' : '';
-  }
-  /* Task Breakdown: one overall progress (average of every department) on the right of the view bar. */
-  function allDeptStrip() {
-    var ds = S.tasks || [];
-    var vals = ds.map(function (x) {
-      var p = numOf(x.progress);
-      if (p === null) { var v = [numOf(x.a), numOf(x.f), numOf(x.u)].filter(function (y) { return y !== null; }); p = v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
-      return p;
-    }).filter(isNum);
-    if (!vals.length) return '';
-    var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length, z = level(avg);
-    var col = avg >= 90 ? '#16a34a' : avg >= 50 ? '#f59e0b' : '#ef4444', w = Math.max(0, Math.min(100, avg));
-    return '<div class="x-allp ' + (z ? z.cls : '') + '" style="--z:' + col + '" title="Average Department Progress of ' + vals.length + ' departments">' +
-      '<span class="x-allp-l">Overall Progress</span>' +
-      '<i class="x-allp-bar"><s style="width:' + Math.max(2, w) + '%"></s><u style="left:' + w + '%"></u></i><b>' + Math.round(avg) + '%</b>' +
-      // the three measures behind it: average of every department's Availability / Functionality / In use
-      allMeasures(ds) + '</div>';
   }
   /* Average of every department's Availability / Functionality / In use (strip + department panel). */
   function allMeasures(ds) {
@@ -1761,6 +1712,29 @@ function getDocsCached_() {
     $('app').innerHTML = '<section class="card soon"><div class="t-emoji" aria-hidden="true">' + icon(info[0], 30) + '</div><span class="x-status">Coming soon</span><h2>' + info[1] + '</h2><p>' + info[2] + '</p></section>';
   }
 
+  /* ================= ERP KPIs tab: the five ERP Division KPIs, pending until their data is collected ================= */
+  var ERP_KPIS = [
+    ['ERP System Uptime', '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
+    ['ERP Issue Resolution Time', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    ['ERP User Adoption Rate', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>'],
+    ['ERP Data Accuracy Rate', '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'],
+    ['ERP Process Automation', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>']
+  ];
+  function renderKpiTab() {
+    var pend = '<span class="kt-pend"><i></i>Pending</span>';
+    $('app').innerHTML = '<section class="kt">' +
+      '<div class="kt-head"><div><span class="kt-eye">ERP Division</span><h2>Key Performance Indicators</h2></div>' +
+        '<div class="kt-sum"><div><b>5</b><span>KPIs</span></div><div><b>0</b><span>Reporting</span></div><div class="am"><b>5</b><span>Pending</span></div></div></div>' +
+      '<div class="kt-grid">' + ERP_KPIS.map(function (k, i) {
+        return '<article class="card kt-card">' +
+          '<div class="kt-top"><span class="kt-no">KPI 0' + (i + 1) + '</span><span class="kt-ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + k[1] + '</svg></span></div>' +
+          '<h3>' + esc(k[0]) + '</h3>' +
+          '<div class="kt-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50"/></svg><div><b>–</b><small>Awaiting data</small></div></div>' +
+          '<div class="kt-foot">' + pend + '<span>Last update –</span></div>' +
+        '</article>';
+      }).join('') + '</div></section>';
+  }
+
   var enterTimer;
   function render(animate) {
     var m = S.model;
@@ -1775,6 +1749,7 @@ function getDocsCached_() {
     if (S.tab !== 'summary' && $('viewslot')) $('viewslot').innerHTML = '';   // Overview / Task Breakdown only on Executive Summary
     if (S.tab === 'summary') { if (S.sumView === 'tasks') renderTasks(); else renderSummary(animate); return; }
     if (S.tab === 'scope') { renderScope(); return; }
+    if (S.tab === 'kpis') { renderKpiTab(); return; }
     if (S.tab !== 'tracker') { renderSoon(S.tab); return; }
     var wk = m.weeks[S.sel];
     $('subtitle').textContent = 'Status as of ' + wk.label + (wk.date ? ' · ' + niceDate(wk.date, true) : '') + ' · ' + m.depts.length + ' departments';
