@@ -2,6 +2,10 @@
 (function () {
   'use strict';
 
+  // LOGIN ON/OFF. false = the dashboard opens straight away, with no login screen and no Log out button.
+  // To turn the login back on: set this to true here AND set LOGIN_REQUIRED = true in Code.gs (then redeploy it).
+  var LOGIN_REQUIRED = false;
+
   var KEY = 'erp.auth', BRAND_KEY = 'erp.brand';
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) {
@@ -48,6 +52,7 @@
   window.ERP_AUTH = {
     token: function () { var a = getAuth(); return a ? a.token : ''; },
     expired: function () {
+      if (!LOGIN_REQUIRED) return;
       if (!getAuth() && portal.querySelector('.lg')) return;           // already on the login screen
       clearAuth(); route('Your session has ended. Please sign in again.');
     }
@@ -70,7 +75,8 @@
 
   /* ---------- routing: login screen until signed in, then the dashboard ---------- */
   function route(msg) {
-    var signedIn = !!getAuth();
+    var signedIn = !LOGIN_REQUIRED || !!getAuth();
+    document.querySelectorAll('[data-logout]').forEach(function (b) { b.hidden = !LOGIN_REQUIRED; });
     dash.hidden = !signedIn;
     portal.hidden = signedIn;
     document.body.classList.toggle('pt-locked', !signedIn);
@@ -84,26 +90,15 @@
   /* ---------- login screen ---------- */
   ICONS.sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
   ICONS.moon = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>';
-  var DEPTS = [   // data hubs on the ridges (names not shown)
-   'Finance', 'Sales', 'Production', 'Farms', 'Stores', 'QA', 'Procurement', 'HR', 'Live Bird', 'Feed Mill'];
   var isDark = function () { return document.documentElement.getAttribute('data-theme') === 'dark'; };
 
-  /* Background: a landscape of data points (rolling hills) with a network of departments on the ridges.
+  /* Background: a landscape of data points (rolling hills).
      Moving the mouse shifts the view; moving or clicking sends a ripple through the hills. */
   function startScene(cv, host) {
     var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = 1;
     var COLS = 64, ROWS = 34, X0 = -7, X1 = 7, Z0 = 1.6, Z1 = 15;
     var mx = 0.5, my = 0.5, tx = 0.5, ty = 0.5, ripples = [], proj = [], lastMove = 0;
     var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // departments: five on each side of the card, linked into one network
-    var nodes = DEPTS.map(function (n, i) {
-      var left = i < 5, k = left ? i : i - 5;
-      return { name: n, left: left, k: k, z: k % 2 ? 10.1 : 11.7, ph: i * 0.7 };
-    });
-    var links = [];
-    for (var li = 0; li < nodes.length - 1; li++) links.push([li, li + 1, 1]);          // chain, crossing behind the card
-    [[0, 2], [1, 3], [2, 4], [5, 7], [6, 8], [7, 9], [3, 6]].forEach(function (l) { links.push([l[0], l[1], 0.5]); });
-    var ptr = { x: -999, y: -999 };
     function size() {
       dpr = Math.min(window.devicePixelRatio || 1, 2); W = host.clientWidth; H = host.clientHeight;
       cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -163,53 +158,6 @@
           ctx.beginPath(); ctx.arc(p.sx, p.sy, s * (0.7 + Math.max(0, p.y) * 0.25), 0, 6.283); ctx.fill();
         }
       }
-      // data network: hexagon hubs on the ridges, data pulses travelling between them
-      var acc = dark ? [94, 234, 212] : [13, 148, 136], pk = dark ? '#bfdbfe' : '#2563eb';
-      var rgba = function (c, al) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + al + ')'; };
-      // spread each group evenly in the space left / right of the card, so labels never overlap or hide
-      var card = host.querySelector('.lg-card'), cr = card ? card.getBoundingClientRect() : { left: W * 0.4, right: W * 0.6 };
-      var zone = function (left) { return left ? [70, Math.max(160, cr.left - 70)] : [Math.min(W - 160, cr.right + 70), W - 70]; };
-      var pts = nodes.map(function (n) {
-        var zn = zone(n.left), fx = zn[0] + (zn[1] - zn[0]) * (n.k / 4);
-        n.x = camX + (fx - W / 2) * n.z / f;
-        var y = height(n.x, n.z, t);
-        return { sx: W / 2 + (n.x - camX) * f / n.z, sy: hor + (camH - y) * f / n.z - 16 };
-      });
-      var hot = -1, hd = 70 * 70;
-      pts.forEach(function (p, i) { var d = (p.sx - ptr.x) * (p.sx - ptr.x) + (p.sy - ptr.y) * (p.sy - ptr.y); if (d < hd) { hd = d; hot = i; } });
-      var curve = function (A, B, u) {                                     // point on a gently arched link
-        var cx = (A.sx + B.sx) / 2, cy = Math.min(A.sy, B.sy) - 26 - Math.abs(A.sx - B.sx) * 0.06, v = 1 - u;
-        return { x: v * v * A.sx + 2 * v * u * cx + u * u * B.sx, y: v * v * A.sy + 2 * v * u * cy + u * u * B.sy, cx: cx, cy: cy };
-      };
-      links.forEach(function (l, j) {
-        var A = pts[l[0]], B = pts[l[1]], m = curve(A, B, 0.5), lit = hot === l[0] || hot === l[1];
-        ctx.beginPath(); ctx.moveTo(A.sx, A.sy); ctx.quadraticCurveTo(m.cx, m.cy, B.sx, B.sy);
-        ctx.setLineDash(l[2] < 1 ? [2, 5] : []);
-        ctx.lineWidth = lit ? 1.6 : 1; ctx.strokeStyle = rgba(acc, (lit ? 0.75 : 0.32) * l[2]); ctx.stroke();
-        ctx.setLineDash([]);
-        if (l[2] < 1 && !lit) return;
-        for (var q = 0; q < 2; q++) {                                         // two pulses per link, with a short trail
-          var u0 = ((t * 0.28 + j * 0.37 + q * 0.5) % 1);
-          for (var tr = 0; tr < 4; tr++) {
-            var u = u0 - tr * 0.025; if (u < 0) continue;
-            var P = curve(A, B, u);
-            ctx.fillStyle = tr ? rgba(dark ? [191, 219, 254] : [37, 99, 235], 0.35 - tr * 0.08) : pk;
-            ctx.beginPath(); ctx.arc(P.x, P.y, tr ? 1.8 - tr * 0.3 : 2.4, 0, 6.283); ctx.fill();
-          }
-        }
-      });
-      var hex = function (x, y, r) { ctx.beginPath(); for (var k = 0; k < 6; k++) { var an = Math.PI / 6 + k * Math.PI / 3; ctx[k ? 'lineTo' : 'moveTo'](x + r * Math.cos(an), y + r * Math.sin(an)); } ctx.closePath(); };
-      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      pts.forEach(function (p, i) {
-        var n = nodes[i], on = i === hot, wave = (t * 0.45 + n.ph) % 1;
-        if (p.sx < 20 || p.sx > W - 20) return;
-        ctx.strokeStyle = rgba(acc, 0.5 * (1 - wave)); ctx.lineWidth = 1;            // expanding halo
-        hex(p.sx, p.sy, 9 + wave * 16); ctx.stroke();
-        hex(p.sx, p.sy, on ? 13 : 9);
-        ctx.fillStyle = dark ? 'rgba(8,15,35,.85)' : 'rgba(255,255,255,.9)'; ctx.fill();
-        ctx.lineWidth = on ? 2 : 1.4; ctx.strokeStyle = rgba(acc, on ? 1 : 0.85); ctx.stroke();
-        ctx.fillStyle = rgba(acc, 1); ctx.beginPath(); ctx.arc(p.sx, p.sy, on ? 3.5 : 2.4, 0, 6.283); ctx.fill();
-      });
       if (!still) requestAnimationFrame(frame);
     }
     // ripple at the grid point nearest the pointer
@@ -223,7 +171,6 @@
     }
     host.addEventListener('pointermove', function (e) {
       tx = e.clientX / W; ty = e.clientY / H;
-      var rc = cv.getBoundingClientRect(); ptr.x = e.clientX - rc.left; ptr.y = e.clientY - rc.top;
       var n = performance.now();
       if (n - lastMove > 260 && !e.target.closest('.lg-card')) { lastMove = n; ripple(e, 0.12); }
     });

@@ -155,3 +155,6 @@ body.pt-locked { overflow: hidden; }
 .lg-company { margin: 0 0 18px; font-size: 13px; font-weight: 700; letter-spacing: .04em; color: var(--ink2); }
 .lg-top { justify-content: flex-end; }
 .lg-sub { margin-bottom: 26px; }
+
+/* Log out button hidden while the login is switched off */
+#dash #logout[hidden] { display: none !important; }
