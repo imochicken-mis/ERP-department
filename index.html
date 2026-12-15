@@ -11,27 +11,33 @@
 <body class="pt-locked">
 <div id="portal"></div>
 <div class="wrap" id="dash" hidden>
+  <aside class="sidenav" id="sidenav" aria-label="Dashboard sections">
+    <div class="sn-head"><div class="sn-brand"><img id="sn-logo" class="sn-logo" alt="" hidden><div class="sn-co"><span class="sn-eyebrow">ERP Dashboard</span><b id="sn-company">Imo Chicken &amp; Agro (Pvt) Ltd.</b></div></div><button type="button" class="sn-fold" id="sn-fold" aria-label="Collapse menu" title="Collapse menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>
+    <div class="sn-title">Menu</div>
+    <nav class="tabs" id="tabs">
+      <button type="button" data-tab="summary" aria-pressed="true" title="Executive Summary"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Executive Summary</span></button>
+      <div class="sn-sub" id="sn-sub" role="group" aria-label="Executive Summary views"><button type="button" data-sv="overview" aria-pressed="true" title="Overview"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5M11 16V7M16 16v-8M21 16v-3"/></svg><span>Overview</span></button><button type="button" data-sv="tasks" aria-pressed="false" title="Task Breakdown"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5v5H4zM13 7h7M4 14h5v5H4zM13 16h7"/></svg><span>Task Breakdown</span></button></div>
+      <button type="button" data-tab="tracker" aria-pressed="false" title="Module Progress &amp; Weekly Tracker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Module Progress &amp; Weekly Tracker</span></button>
+      <button type="button" data-tab="scope" aria-pressed="false" title="Scope &amp; Documentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Scope &amp; Documentation</span></button>
+      <button type="button" data-tab="issues" aria-pressed="false" title="Master Issue Log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11M9 12h11M9 19h11"/><circle cx="4.5" cy="5" r="1.3"/><circle cx="4.5" cy="12" r="1.3"/><circle cx="4.5" cy="19" r="1.3"/></svg><span>Master Issue Log</span></button>
+      <button type="button" data-tab="kpis" class="tab-kpi" aria-pressed="false" title="ERP KPIs"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><span>ERP KPIs</span></button>
+    </nav>
+    <div class="sn-foot"><span>&copy; 2026 Imo Chicken &amp; Agro (Pvt) Ltd.</span><span>MIS Department</span><span>All Rights Reserved.</span></div>
+  </aside>
   <header class="top">
     <div class="brand">
       <img id="logo" class="brand-logo" alt="" hidden>
       <div>
-        <div class="eyebrow" id="company">Imo Chicken &amp; Agro (Pvt) Ltd.</div>
-        <h1>ERP Implementation Progress</h1>
+        <div class="crumb"><span id="company">Imo Chicken &amp; Agro (Pvt) Ltd.</span><i class="crumb-sep" aria-hidden="true">/</i><span>ERP Implementation Progress</span></div>
+        <h1 id="page-title">Executive Summary</h1>
         <div class="sub" id="subtitle">Loading the latest figures from the sheet…</div>
         <div class="note" id="logo-note" hidden style="margin-top:4px"></div>
       </div>
     </div>
     <div class="meta">
-      <nav class="tabs" id="tabs" aria-label="Dashboard sections">
-        <button type="button" data-tab="summary" aria-pressed="true">Executive Summary</button>
-        <button type="button" data-tab="tracker" aria-pressed="false">Module Progress &amp; Weekly Tracker</button>
-        <button type="button" data-tab="scope" aria-pressed="false">Scope &amp; Documentation</button>
-        <button type="button" data-tab="issues" aria-pressed="false">Master Issue Log <em>Soon</em></button>
-        <button type="button" data-tab="kpis" class="tab-kpi" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>ERP KPIs</button>
-      </nav>
       <div id="viewslot"></div>
-      <span id="updated"></span>
-      <button class="btn" id="refresh" type="button">Refresh</button>
+      <span id="updated" class="upd"></span>
+      <button class="btn" id="refresh" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Refresh</button>
       <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">◐ Dark</button>
       <button class="btn" id="logout" type="button" data-logout title="Sign out">Log out</button>
     </div>
@@ -58,6 +64,8 @@
 </div>
 <div class="modal" id="modal" hidden></div>
 
+<script>(function(){var t=document.createElement("div");t.className="sn-tip";document.body.appendChild(t);var nav=document.getElementById("sidenav");nav.addEventListener("mouseover",function(e){var x=e.target.closest("button[title],button[data-tip]");if(!x||!document.body.classList.contains("nav-mini")||x.id==="sn-fold"){t.classList.remove("on");return;}if(!x.dataset.tip){x.dataset.tip=x.title;}x.removeAttribute("title");var r=x.getBoundingClientRect();t.textContent=x.dataset.tip;t.style.top=(r.top+r.height/2)+"px";t.style.left=(r.right+12)+"px";t.classList.add("on");});nav.addEventListener("mouseleave",function(){t.classList.remove("on");});nav.addEventListener("click",function(){t.classList.remove("on");});})();</script>
+<script>(function(){var b=document.getElementById("sn-fold");function set(m){document.body.classList.toggle("nav-mini",m);b.setAttribute("aria-label",m?"Expand menu":"Collapse menu");b.title=m?"Expand menu":"Collapse menu";}set(localStorage.getItem("erp-nav-mini")==="1");b.addEventListener("click",function(){var m=!document.body.classList.contains("nav-mini");localStorage.setItem("erp-nav-mini",m?"1":"0");set(m);setTimeout(function(){window.dispatchEvent(new Event("resize"));},260);});})();</script>
 <script src="app.js"></script>
 <script src="portal.js"></script>
 </body>

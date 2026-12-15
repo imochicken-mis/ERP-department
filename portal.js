@@ -5,6 +5,10 @@
   // LOGIN ON/OFF. false = the dashboard opens straight away, with no login screen and no Log out button.
   // To turn the login back on: set this to true here AND set LOGIN_REQUIRED = true in Code.gs (then redeploy it).
   var LOGIN_REQUIRED = false;
+  // WELCOME SCREEN. While the login is off, show the login page as a welcome screen (no username / password):
+  // one Sign in button opens the dashboard. Shown every time the page is opened or refreshed. Set to false to skip it.
+  var WELCOME_SCREEN = true, entered = false;
+  var welcomed = function () { return entered; };
 
   var KEY = 'erp.auth', BRAND_KEY = 'erp.brand';
   var $ = function (id) { return document.getElementById(id); };
@@ -75,7 +79,7 @@
 
   /* ---------- routing: login screen until signed in, then the dashboard ---------- */
   function route(msg) {
-    var signedIn = !LOGIN_REQUIRED || !!getAuth();
+    var signedIn = LOGIN_REQUIRED ? !!getAuth() : (!WELCOME_SCREEN || welcomed());
     document.querySelectorAll('[data-logout]').forEach(function (b) { b.hidden = !LOGIN_REQUIRED; });
     dash.hidden = !signedIn;
     portal.hidden = signedIn;
@@ -191,16 +195,17 @@
           '<button type="button" class="lg-theme" id="lg-theme" aria-label="Switch theme"><span class="lg-knob">' + icon(isDark() ? 'moon' : 'sun') + '</span></button>' +
         '</header>' +
         '<div class="lg-center">' +
-          '<form class="lg-card" id="pt-form" novalidate autocomplete="on">' +
+          '<form class="lg-card' + (LOGIN_REQUIRED ? '' : ' lg-welcome') + '" id="pt-form" novalidate autocomplete="on">' +
             '<i class="lg-glare" aria-hidden="true"></i><i class="lg-edge" aria-hidden="true"></i>' +
             '<div class="lg-mark" data-pt-logo>' + logoHtml() + '</div>' +
             '<div class="lg-company" data-pt-company>' + esc(brand.name) + '</div>' +
             '<h2>Welcome back</h2>' +
-            '<p class="lg-sub">Sign in to the <b>ERP Implementation</b> dashboard</p>' +
+            '<p class="lg-sub">' + (LOGIN_REQUIRED ? 'Sign in to the <b>ERP Implementation</b> dashboard' : 'Open the <b>ERP Implementation</b> dashboard') + '</p>' +
+            (LOGIN_REQUIRED ? '' +
             '<label class="lg-field"><span class="lg-fi">' + icon('user') + '</span><input id="pt-user" name="username" autocomplete="username" required placeholder=" " spellcheck="false"><em>Username</em></label>' +
             '<label class="lg-field"><span class="lg-fi">' + icon('lock') + '</span><input id="pt-pass" name="password" type="password" autocomplete="current-password" required placeholder=" "><em>Password</em>' +
               '<button type="button" class="lg-eye" id="pt-eye" aria-label="Show password">' + icon('eye') + '</button></label>' +
-            '<div class="lg-caps" id="pt-caps" hidden>' + icon('caps') + 'Caps Lock is on</div>' +
+            '<div class="lg-caps" id="pt-caps" hidden>' + icon('caps') + 'Caps Lock is on</div>' : '') +
             '<div class="lg-err" id="pt-err" role="alert"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</div>' +
             '<button type="submit" class="lg-go" id="pt-go"><span>Sign in</span>' + icon('arrow') + '<i class="lg-spin" aria-hidden="true"></i></button>' +
             '<div class="lg-foot">' + icon('shield') + 'Secure access · authorised users only</div>' +
@@ -231,6 +236,17 @@
     });
 
     var user = $('pt-user'), pass = $('pt-pass'), err = $('pt-err'), go_ = $('pt-go');
+    if (!LOGIN_REQUIRED) {
+      setTimeout(function () { go_.focus(); }, 60);
+      card.addEventListener('submit', function (e) {
+        e.preventDefault();
+        entered = true;
+        go_.classList.add('busy'); go_.disabled = true;
+        host.classList.add('lg-out');
+        setTimeout(function () { route(); }, 520);
+      });
+      return;
+    }
     setTimeout(function () { user.focus(); }, 60);
     $('pt-eye').addEventListener('click', function () {
       var on = pass.type === 'password';

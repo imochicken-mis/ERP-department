@@ -940,12 +940,29 @@
   function viewSwitch() {
     // The Overview / Task Breakdown switch lives in the header line (next to "Updated · Refresh").
     var slot = $('viewslot');
-    if (slot) slot.innerHTML = '<div class="toggle x-summary-controls" id="x-view" role="group" aria-label="Executive Summary controls">' +
+    if (slot) slot.innerHTML = '';   // Overview / Task Breakdown now live in the side panel (#sn-sub)
+    if (false) slot.innerHTML = '<div class="toggle x-summary-controls" id="x-view" role="group" aria-label="Executive Summary controls">' +
       '<button type="button" data-v="overview" aria-pressed="' + (S.sumView !== 'tasks') + '">' + icon('📊', 15) + ' Overview</button>' +
       '<button type="button" data-v="tasks" aria-pressed="' + (S.sumView === 'tasks') + '">' + icon('🗂️', 15) + ' Task Breakdown</button>' +
       '</div>';
     // Task Breakdown with the department panel collapsed: the overall bar keeps its own row.
     return S.sumView === 'tasks' && S.tkHide ? '<div class="x-viewbar">' + allDeptStrip() + '</div>' : '';
+  }
+  function allDeptStrip() {
+    var ds = S.tasks || [];
+    var vals = ds.map(function (x) {
+      var p = numOf(x.progress);
+      if (p === null) { var v = [numOf(x.a), numOf(x.f), numOf(x.u)].filter(function (y) { return y !== null; }); p = v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
+      return p;
+    }).filter(isNum);
+    if (!vals.length) return '';
+    var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length, z = level(avg);
+    var col = avg >= 90 ? '#16a34a' : avg >= 50 ? '#f59e0b' : '#ef4444', w = Math.max(0, Math.min(100, avg));
+    return '<div class="x-allp ' + (z ? z.cls : '') + '" style="--z:' + col + '" title="Average Department Progress of ' + vals.length + ' departments">' +
+      '<span class="x-allp-l">Overall Progress</span>' +
+      '<i class="x-allp-bar"><s style="width:' + Math.max(2, w) + '%"></s><u style="left:' + w + '%"></u></i><b>' + Math.round(avg) + '%</b>' +
+      // the three measures behind it: average of every department's Availability / Functionality / In use
+      allMeasures(ds) + '</div>';
   }
   /* Average of every department's Availability / Functionality / In use (strip + department panel). */
   function allMeasures(ds) {
@@ -1353,13 +1370,26 @@
         }).join('') + '</div></div>' +
       '<div class="hd-prog"><div class="hd-pl"><span class="hd-lab">Department Progress</span><b class="hd-big">' + pct(meR) + '</b>' + bar(me) +
         '<small>Overall Departments Progress: ' + pct(avgP === null ? null : Math.round(avgP)) + '</small></div>' +
-        (rank ? '<div class="hd-pr"><div class="hd-rank"><span>#</span>' + rank + '<em>/ ' + sorted.length + ' Departments</em></div><span class="hd-diff ' + dcls + '">' + (diff > 0 ? '▲ ' : diff < 0 ? '▼ ' : '') + dtxt + '</span></div>' : '') +
+        (rank ? '<div class="hd-pr"><div class="hd-rank"><span>#</span>' + rank + '<em>/ ' + sorted.length + ' Departments</em></div></div>' : '') +
       '</div>' +
       '<div class="hd-ms">' +
         metric('m-a', 'Availability', d.a, '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>') +
         metric('m-f', 'Functionality', d.f, '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>') +
         metric('m-u', 'In Use', d.u, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') +
-      '</div></div>';
+      '</div>' +
+        (function () {
+          var sr = scopeRowFor(d.name);
+          if (!sr) return '';
+          var files = sr.ba.length + sr.sc.length + sr.other.length;
+          var baZ = sr.baDone ? 'z-live' : (isNum(sr.baPct) && sr.baPct > 0) || sr.ba.length ? 'z-adopt' : 'z-risk';
+          return '<a href="#" class="hd-ref" data-go-scope="' + sr.i + '" title="Open ' + esc(sr.name) + ' in Scope & Documentation">' +
+            '<span class="hd-ref-l"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>BA &amp; Scope</span>' +
+            '<span class="x-s ' + baZ + '"><i class="zdot"></i>BA ' + (sr.baDone ? 'complete' : pct(sr.baPct)) + '</span>' +
+            '<span class="x-s ' + sr.status.cls + '"><i class="zdot"></i>' + sr.status.label + '</span>' +
+            '<span class="hd-ref-f">' + sr.ba.length + ' BA · ' + sr.sc.length + ' Scope · ' + files + ' files in total</span>' +
+            '<span class="hd-ref-go">View in Scope &amp; Documentation<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></span></a>';
+        })() +
+      '</div>';
 
     var dw = function (v) { return !S.tkDates ? '' : '<td class="tk-d">' + esc(v.date) + '</td><td class="tk-w">' + esc(v.week) + '</td>'; };
     var pctCell = function (v) {
@@ -1401,7 +1431,7 @@
 
     $('app').innerHTML = viewSwitch() + '<div class="tk' + (S.tkHide ? ' tk-hide' : '') + '">' + side +
       (S.tkMode === 'map' || S.tkMode === 'table' ? '<section class="tk-mapbody"><div id="tm-host"></div></section></div>' :
-      !d.mains.length ? '<section class="card tk-body"><div class="hd-name"><h2>' + esc(d.name) + '</h2></div></section></div>' :
+      !d.mains.length ? '<section class="card tk-body">' + head + '<div class="card state tk-empty">No tasks entered yet for this department.</div></section></div>' :
       '<section class="card tk-body">' + head +
       '<div class="tk-tools"><label class="tk-switch"><input type="checkbox" data-tk-dates="1"' + (!S.tkDates ? '' : ' checked') + '> Show Date &amp; Week No</label><span class="tk-gap"></span><button type="button" class="btn" data-tk-all="1"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg> Expand all</button><button type="button" class="btn" data-tk-all="0"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg> Collapse all</button></div>' +
       table + '</section></div>');
@@ -1460,6 +1490,23 @@
     });
   }
 
+  function scopeRowFor(name) {
+    // names differ a little between tabs ("Feed Mill - Dambadeniya" / "Feed Mill", "BuyBack" / "Buy Back"), so compare compact keys
+    var key = function (t) { return norm(t).replace(/\b(department|dept)\b/g, '').replace(/[^a-z0-9]/g, ''); };
+    var rows = scopeRows(), k = key(name);
+    if (!k) return null;
+    var tests = [
+      function (x) { return x === k; },
+      function (x) { return x && (k.indexOf(x) === 0 || x.indexOf(k) === 0); },
+      function (x) { return x && (k.indexOf(x) >= 0 || x.indexOf(k) >= 0); },
+      function (x) { var a = x.replace(/[aeiou]/g, ''), b = k.replace(/[aeiou]/g, ''); return a && b && (a.indexOf(b) === 0 || b.indexOf(a) === 0); }   // spelling slips, e.g. Breader / Breeder
+    ];
+    for (var t = 0; t < tests.length; t++) {
+      var hit = rows.filter(function (r) { return tests[t](key(r.name)); });
+      if (hit.length) return hit[0];
+    }
+    return null;
+  }
   function renderScope() {
     var rows = scopeRows(), n = rows.length;
     var count = function (f) { return rows.filter(f).length; };
@@ -1547,6 +1594,15 @@
           '<td>' + count(r.other.length) + '</td>' +
           '<td class="sd-go">View documents →</td></tr>';
       }).join('') + '</tbody></table></div></div>';
+    if (S.sdFocus !== undefined && S.sdFocus !== null) {
+      var fr = host.querySelector('tr[data-docs-dept="' + S.sdFocus + '"]');
+      S.sdFocus = null;
+      if (fr) setTimeout(function () {
+        fr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        fr.classList.add('sd-focus');
+        setTimeout(function () { fr.classList.remove('sd-focus'); }, 2600);
+      }, 60);
+    }
   }
 
   /* ================= Document map: ERP Documents → departments → BA / Scope / Other → files ================= */
@@ -1703,13 +1759,470 @@
     $('modal').querySelector('.m-close').focus();
   }
 
-  /* Tabs 3 and 4 are placeholders until they are built. */
+  /* Placeholder page for a tab that is not built yet. */
   function renderSoon(tab) {
     var info = tab === 'scope'
       ? ['📄', 'Scope & Documentation Tracker', 'Resolves foundational gaps regarding missing scope documents and formal baseline agreements to ensure rigorous project governance.']
       : ['🐞', 'Master Issue / Bug Log', 'A centralized, department-categorized repository for all operational bugs and technical discrepancies, streamlining communication and tracking with the external vendor.'];
     $('subtitle').textContent = info[1];
     $('app').innerHTML = '<section class="card soon"><div class="t-emoji" aria-hidden="true">' + icon(info[0], 30) + '</div><span class="x-status">Coming soon</span><h2>' + info[1] + '</h2><p>' + info[2] + '</p></section>';
+  }
+
+  /* ================= Master Issue Log: the "All Issues" tab (written by IssueSync.gs) ================= */
+  var DAY = 864e5;
+  function issueDate(s) {                                   // "15-May-2026", "2026-05-15", "15/08/2026" -> Date
+    s = String(s || '').trim();
+    var m;
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) return new Date(+m[1], +m[2] - 1, +m[3]);
+    if ((m = /^(\d{1,2})[\s\-\/.]([A-Za-z]{3})[A-Za-z]*[\s\-\/.,]+(\d{2,4})$/.exec(s))) {
+      var mo = MONTHS.indexOf(m[2].charAt(0).toUpperCase() + m[2].slice(1, 3).toLowerCase());
+      if (mo >= 0) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, +m[1]);
+    }
+    if ((m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/.exec(s))) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]);
+    return null;
+  }
+  var dShort = function (d) { return d ? d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() : '–'; };
+  var dayDiff = function (a, b) { return Math.max(0, Math.round((b - a) / DAY)); };
+
+  function issueModel(data) {
+    var t = data && data.allIssues;
+    if (!t || t.length < 1) return null;
+    var H = t[0].map(function (h) { return norm(h); });
+    var col = function (n) { return H.indexOf(n); };
+    var C = { dept: col('department'), hod: col('hod name'), no: col('no'), rep: col('reported date'), by: col('reported by'), matter: col('matter'),
+      pri: col('priority'), asg: col('assigned to'), imoC: col('imo comment'), imoR: col('imo remark'), jira: col('jira ticket'), commit: col('commitment date'),
+      res: col('resolved date'), yaluC: col('yalu comment'), last: col('last update date'), yaluR: col('yalu remark'), status: col('status') };
+    var g = function (row, k) { return C[k] < 0 ? '' : String(row[C[k]] === undefined || row[C[k]] === null ? '' : row[C[k]]).trim(); };
+    var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var list = [];
+    t.slice(1).forEach(function (row, i) {
+      var matter = g(row, 'matter');
+      if (!matter || !g(row, 'dept')) return;
+      var rep = issueDate(g(row, 'rep')), res = issueDate(g(row, 'res')), commit = issueDate(g(row, 'commit'));
+      var done = /resolv|done|closed/i.test(g(row, 'status')) || !!res;
+      list.push({
+        id: i, dept: g(row, 'dept'), hod: g(row, 'hod'), no: g(row, 'no'), by: g(row, 'by'), matter: matter, asg: g(row, 'asg'),
+        pri: g(row, 'pri') || '–', imoC: g(row, 'imoC'), imoR: g(row, 'imoR'), jira: g(row, 'jira'), yaluC: g(row, 'yaluC'), yaluR: g(row, 'yaluR'),
+        lastTxt: g(row, 'last'), last: issueDate(g(row, 'last')), rep: rep, res: res, commit: commit, done: done,
+        days: rep ? dayDiff(rep, done ? (res || today) : today) : null,          // resolved: days taken · pending: days open
+        overdue: !done && !!commit && commit < today
+      });
+    });
+    // use the Executive Summary names and order (issue tabs may be named differently, e.g. "Procurment Department")
+    var names = (S.model && S.model.depts) || [], src = [];
+    list.forEach(function (x) { if (src.indexOf(x.dept) < 0) src.push(x.dept); });
+    var map = {};
+    orderLike(src.map(function (n) { return { name: n, mains: [1] }; }), names).forEach(function (d, i) { if (d.mains.length) map[d.name] = names[i]; });
+    list.forEach(function (x) { x.srcDept = x.dept; if (map[x.dept]) x.dept = map[x.dept]; });
+    var order = names.slice();
+    src.forEach(function (n) { if (!map[n]) order.push(n); });                 // departments only in the issue log go last
+    return { list: list, today: today, order: order };
+  }
+
+  var PRI_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
+  var priCls = function (p) { p = norm(p); return p === 'critical' || p === 'high' ? 'hi' : p === 'medium' ? 'md' : p === 'low' ? 'lo' : 'na'; };
+  var AGES = [['0–7 days', 0, 7], ['8–30 days', 8, 30], ['31–60 days', 31, 60], ['Over 60 days', 61, 1e9]];
+
+  function issueFilter(list, skipDept, skipStatus) {
+    var f = S.is, q = norm(f.q);
+    return list.filter(function (x) {
+      if (!skipDept && f.dept && x.dept !== f.dept) return false;
+      if (!skipStatus && f.status === 'open' && x.done) return false;
+      if (!skipStatus && f.status === 'done' && !x.done) return false;
+      if (!skipStatus && f.status === 'late' && !x.overdue) return false;
+      if (f.pri && norm(x.pri) !== f.pri) return false;
+      if (q && norm([x.dept, x.no, x.matter, x.yaluC, x.imoC, x.jira, x.by, x.asg].join(' ')).indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+
+  function renderIssues() {
+    S.is = { dept: '', status: '', pri: '', q: '', sort: '', dir: 1 };   // issue list removed: no filters on this page
+    $('subtitle').textContent = 'Master Issue / Bug Log';
+    var M = S.issues;
+    if (!M) {
+      $('app').innerHTML = '<div class="card state"><b>Issue data not found</b>Add the “All Issues” tab (IssueSync.gs) to the sheet and deploy a new version of the Apps Script.</div>';
+      return;
+    }
+    var all = M.list, depts = M.order.slice();
+    if (S.is.dept && depts.indexOf(S.is.dept) < 0) S.is.dept = '';
+    var scope = S.is.dept ? all.filter(function (x) { return x.dept === S.is.dept; }) : all;
+    $('subtitle').textContent = 'Master Issue / Bug Log · ' + all.length + ' issues across ' + depts.length + ' departments';
+
+    // ---- summary
+    var open = scope.filter(function (x) { return !x.done; }), done = scope.length - open.length;
+    var late = open.filter(function (x) { return x.overdue; }).length;
+    var hiOpen = open.filter(function (x) { return priCls(x.pri) === 'hi'; }).length;
+    var rate = scope.length ? Math.round(done / scope.length * 100) : null;
+    var IC = {
+      aging: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
+      tot: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+      open: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+      done: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.4 2.4 4.6-4.8"/>',
+      late: '<path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4M12 17h.01"/>',
+      hi: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 20h14"/>'
+    };
+    var svgI = function (k) { return '<span class="il-si"><svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg></span>'; };
+    var stat = function (cls, label, val, sub, filter) {
+      var btn = false;   // cards are display only (no issue list to filter)
+      return '<' + (btn ? 'button type="button"' : 'div') + ' class="card il-stat il-' + cls + '"' + (btn ? ' data-il-status="' + filter + '" aria-pressed="' + (S.is.status === filter) + '"' : '') + '>' +
+        '<div class="il-st-top"><span class="il-sl">' + label + '</span>' + svgI(cls) + '</div><b>' + val + '</b><small>' + sub + '</small></' + (btn ? 'button' : 'div') + '>';
+    };
+    var stats = '<div class="il-stats">' +
+      stat('tot', 'Total issues', fmt(scope.length), S.is.dept ? esc(S.is.dept) : 'Across ' + depts.length + ' departments', '') +
+      stat('open', 'Pending', fmt(open.length), scope.length ? Math.round(open.length / scope.length * 100) + '% of all issues' : '–', 'open') +
+      stat('done', 'Resolved', fmt(done), scope.length ? Math.round(done / scope.length * 100) + '% of all issues' : '–', 'done') +
+      '<div class="card il-stat il-rate"><div class="il-rate-in"><div><span class="il-sl">Resolution rate</span><b>' + pct(rate) + '</b><small>' + fmt(done) + ' of ' + fmt(scope.length) + ' resolved</small></div>' +
+        '<span class="il-ring" style="--p:' + (rate || 0) + '"><i></i></span></div></div>' +
+      (function () {
+        var o = open.reduce(function (m, x) { return x.days !== null && (!m || x.days > m.days) ? x : m; }, null);
+        return stat('aging', 'Oldest pending issue', o ? o.days + '<em> days</em>' : '–', o ? esc(o.dept) + ' · reported ' + dShort(o.rep) : 'No reported dates');
+      })() +
+    '</div>';
+
+    // ---- department overview: Executive Summary order and names.
+    //      Departments with issues get a row; the rest are listed once as "no issues logged".
+    var summarise = function (name, xs) {
+      var op = xs.filter(function (x) { return !x.done; }), dated = op.filter(function (x) { return x.days !== null; });
+      return {
+        name: name, total: xs.length, open: op.length, done: xs.length - op.length, hod: (xs[0] && xs[0].hod) || '',
+        hi: op.filter(function (x) { return priCls(x.pri) === 'hi'; }).length,
+        late: op.filter(function (x) { return x.overdue; }).length,
+        oldest: dated.length ? Math.max.apply(null, dated.map(function (x) { return x.days; })) : null
+      };
+    };
+    var allDepts = depts.map(function (n) { return summarise(n, all.filter(function (x) { return x.dept === n; })); });
+    var byDept = allDepts.filter(function (d) { return d.total; }), quiet = allDepts.filter(function (d) { return !d.total; });
+    var tot = summarise('All departments', all);
+    var PAL = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0891b2', '#16a34a', '#ca8a04', '#4f46e5', '#0d9488', '#9333ea', '#dc2626', '#65a30d'];
+    byDept.forEach(function (d, i) { d.col = PAL[i % PAL.length]; });
+    // one bar: where the pending issues sit
+    var byOpen = byDept.filter(function (d) { return d.open; }).sort(function (a, b) { return b.open - a.open; });
+    var share = tot.open ? '<div class="il-share"><div class="il-share-h"><b>Where the ' + tot.open + ' pending issues are</b><span>Share of all pending issues by department</span></div>' +
+      '<div class="il-share-bar">' + byOpen.map(function (d) {
+        var p = d.open / tot.open * 100;
+        return '<i data-il-dept="' + esc(d.name) + '" style="flex:' + d.open + ';--c:' + d.col + '" title="' + esc(d.name) + ': ' + d.open + ' pending (' + Math.round(p) + '%)">' + (p >= 7 ? Math.round(p) + '%' : '') + '</i>';
+      }).join('') + '</div><div class="il-share-k">' + byOpen.map(function (d) {
+        return '<span><i style="background:' + d.col + '"></i>' + esc(d.name) + ' <b>' + d.open + '</b></span>';
+      }).join('') + '</div></div>' : '';
+    var drow = function (d, i, isTotal) {
+      var r = d.total ? Math.round(d.done / d.total * 100) : 0;
+      var age = d.oldest === null ? '<span class="il-mute">–</span>' : '<span class="il-agechip ' + ageCls(d.oldest) + '">' + d.oldest + ' days</span>';
+      return '<tr class="' + (isTotal ? 'il-total' : '') + '"' + (isTotal ? '' : ' data-il-dept="' + esc(d.name) + '" tabindex="0" style="--c:' + d.col + '"') + '>' +
+        '<td class="il-ix">' + (isTotal ? '' : i + 1) + '</td>' +
+        '<td><div class="il-dcell">' + (isTotal ? '<span class="il-dtile il-dtile-all">Σ</span>' : '<span class="il-dtile">' + deptIcon(d.name) + '</span>') +
+          '<span class="il-dtxt"><b>' + esc(d.name) + '</b><small>' + (isTotal ? byDept.length + ' departments with issues' : d.hod ? 'HOD · ' + esc(d.hod) : '') + '</small></span></div></td>' +
+        '<td class="il-n il-big">' + d.total + '</td>' +
+        '<td class="il-n"><span class="il-numchip o' + (d.open ? '' : ' z') + '">' + d.open + '</span></td>' +
+        '<td class="il-n"><span class="il-numchip d' + (d.done ? '' : ' z') + '">' + d.done + '</span></td>' +
+        '<td class="il-progc"><div class="il-prog"><div class="il-prog-bar"><i class="il-sp-d" style="width:' + r + '%"></i></div><b class="' + (r >= 75 ? 'g' : r >= 40 ? 'a' : 'r') + '">' + r + '%</b></div></td>' +
+        '<td class="il-n">' + (d.hi ? '<span class="il-pill il-pill-hi">' + d.hi + '</span>' : '<span class="il-mute">0</span>') + '</td>' +
+        '<td class="il-n">' + (d.late ? '<span class="il-pill il-pill-late">' + d.late + '</span>' : '<span class="il-mute">0</span>') + '</td>' +
+        '<td class="il-n">' + age + '</td>' +
+        '<td class="il-go">' + (isTotal ? '' : '<span aria-hidden="true">›</span>') + '</td></tr>';
+    };
+    var quietRow = quiet.length ? '<div class="il-quiet"><span class="il-quiet-l"><i class="il-dot il-dot-d"></i>No issues logged <b>' + quiet.length + '</b></span>' +
+      quiet.map(function (d) { return '<span class="il-qchip">' + esc(d.name) + '</span>'; }).join('') + '</div>' : '';
+    var deptCard = '<section class="card il-card il-depts"><div class="il-h"><div><h3>Department overview</h3><p>' + byDept.length + ' of ' + allDepts.length + ' departments have issues in the log · Executive Summary order · click a row to see its issues</p></div></div>' +
+      share +
+      '<div class="table-wrap il-ovwrap"><table class="il-ov"><thead><tr><th class="il-ix">#</th><th>Department</th><th class="il-n">Total</th><th class="il-n">Pending</th><th class="il-n">Resolved</th><th>Resolved progress</th><th class="il-n">High priority open</th><th class="il-n">Overdue</th><th class="il-n">Oldest open issue</th><th class="il-go"></th></tr></thead><tbody>' +
+      byDept.map(function (d, i) { return drow(d, i, false); }).join('') + '</tbody><tfoot>' + drow(tot, 0, true) + '</tfoot></table></div>' +
+      quietRow + '</section>';
+
+    // ---- pending by age
+    var ages = AGES.map(function (a) { return open.filter(function (x) { return x.days !== null && x.days >= a[1] && x.days <= a[2]; }).length; });
+    var noDate = open.filter(function (x) { return x.days === null; }).length;
+    var oldest = open.reduce(function (m, x) { return x.days !== null && x.days > m ? x.days : m; }, 0);
+    var ageCard = (function () {
+      var segs = AGES.map(function (a, i) { return { label: a[0], n: ages[i], cls: 'a' + i }; });
+      if (noDate) segs.push({ label: 'No reported date', n: noDate, cls: 'ax' });
+      var tot = open.length, R = 70, C = 2 * Math.PI * R, off = 0;
+      var arcs = tot ? segs.filter(function (s) { return s.n; }).map(function (s) {
+        var len = s.n / tot * C, gap = segs.filter(function (z) { return z.n; }).length > 1 ? 2 : 0;
+        var c = '<circle class="il-dn-' + s.cls + '" r="' + R + '" cx="90" cy="90" stroke-dasharray="' + Math.max(0, len - gap) + ' ' + (C - Math.max(0, len - gap)) + '" stroke-dashoffset="' + (-off) + '"><title>' + s.label + ': ' + s.n + '</title></circle>';
+        off += len; return c;
+      }).join('') : '';
+      var over = ages[3], dated = tot - noDate;
+      return '<section class="card il-card il-agecard"><div class="il-h"><div><h3>Pending issues by age</h3><p>Days since reported' + (dated ? ' · oldest <b class="il-old ' + ageCls(oldest) + '">' + oldest + ' days</b>' : '') + '</p></div></div>' +
+        '<div class="il-dnwrap"><div class="il-dn"><svg viewBox="0 0 180 180" role="img" aria-label="Pending issues by age"><circle class="il-dn-bg" r="' + R + '" cx="90" cy="90"/><g transform="rotate(-90 90 90)">' + arcs + '</g></svg>' +
+          '<div class="il-dn-c"><b>' + tot + '</b><span>Pending</span></div></div>' +
+        '<div class="il-dnleg">' + segs.map(function (s) {
+          var p = tot ? Math.round(s.n / tot * 100) : 0;
+          return '<div class="il-dnrow il-dn-' + s.cls + '"><i></i><span>' + s.label + '</span><b>' + s.n + '</b><em>' + p + '%</em></div>';
+        }).join('') + '</div>' +
+        '<div class="il-dnfacts"><div><span>Oldest open issue</span><b class="' + ageCls(oldest) + '">' + (dated ? oldest + ' days' : '–') + '</b></div>' +
+          '<div><span>Open over 60 days</span><b class="a3">' + over + (tot ? ' <small>(' + Math.round(over / tot * 100) + '%)</small>' : '') + '</b></div>' +
+          '<div><span>Missing reported date</span><b class="ax">' + noDate + '</b></div></div></div></section>';
+    })();
+
+    // ---- list
+    var deptOpts = '<option value="">All departments</option>' + depts.map(function (n) { return '<option' + (S.is.dept === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+    var o = function (v, t, cur) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + t + '</option>'; };
+    var pris = []; all.forEach(function (x) { var p = norm(x.pri); if (p && p !== '–' && pris.indexOf(p) < 0) pris.push(p); });
+    pris.sort(function (a, b) { return (PRI_RANK[a] === undefined ? 9 : PRI_RANK[a]) - (PRI_RANK[b] === undefined ? 9 : PRI_RANK[b]); });
+    var th = function (k, label, cls) {
+      var on = S.is.sort === k;
+      return '<th class="' + (cls || '') + '"><button type="button" class="il-sort" data-il-sort="' + k + '" aria-pressed="' + on + '">' + label +
+        '<i>' + (on ? (S.is.dir > 0 ? '▲' : '▼') : '↕') + '</i></button></th>';
+    };
+    var listCard = '<section class="card il-card il-listcard"><div class="il-lh"><div><h3>Issue list</h3><p id="il-count"></p></div><div class="il-tabs" id="il-tabs" role="group" aria-label="Status"></div></div>' +
+      '<div class="il-filters"><label class="il-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="il-q" type="search" placeholder="Search issues, comments, Jira…" value="' + esc(S.is.q) + '"></label>' +
+      '<select id="il-dept" aria-label="Department">' + deptOpts + '</select>' +
+      '<select id="il-pri" aria-label="Priority">' + o('', 'All priorities', S.is.pri) + pris.map(function (p) { return o(p, p.charAt(0).toUpperCase() + p.slice(1), S.is.pri); }).join('') + '</select>' +
+      (S.is.dept || S.is.status || S.is.pri || S.is.q ? '<button type="button" class="btn" data-il-clear="1">Clear filters</button>' : '') + '</div>' +
+      '<div class="table-wrap il-wrap"><table class="il-table"><thead><tr>' +
+        '<th class="il-c-no">#</th>' + th('dept', 'Department') + '<th>Issue</th>' + th('pri', 'Priority') + th('rep', 'Reported') + th('days', 'Age') + '<th>Latest vendor update</th>' + th('status', 'Status') +
+      '</tr></thead><tbody id="il-body"></tbody></table></div></section>';
+
+    // ---- age analysis: how long the pending issues have been open, per department
+    var ageA = (function () {
+      var B = AGES.map(function (a) { return a.slice(); }).concat([['No date', -1, -1]]);
+      var bucket = function (x) { if (x.days === null) return 4; for (var i = 0; i < 4; i++) if (x.days >= AGES[i][1] && x.days <= AGES[i][2]) return i; return 3; };
+      var rows = byDept.filter(function (d) { return d.open; }).map(function (d) {
+        var c = [0, 0, 0, 0, 0];
+        all.forEach(function (x) { if (x.dept === d.name && !x.done) c[bucket(x)]++; });
+        return { d: d, c: c };
+      });
+      var T = [0, 0, 0, 0, 0]; rows.forEach(function (r) { r.c.forEach(function (n, i) { T[i] += n; }); });
+      var max = Math.max.apply(null, rows.map(function (r) { return Math.max.apply(null, r.c); }).concat([1]));
+      var cell = function (n, i) { return '<td class="il-n"><span class="il-hm il-hm' + i + (n ? '' : ' z') + '" style="--a:' + (n ? (0.18 + 0.82 * n / max).toFixed(2) : 0) + '">' + (n || '–') + '</span></td>'; };
+      var bar = function (c, n) { return '<div class="il-agebar">' + c.map(function (v, i) { return v ? '<i class="il-ab' + i + '" style="flex:' + v + '" title="' + B[i][0] + ': ' + v + '"></i>' : ''; }).join('') + '</div>'; };
+      var over60 = T[3], dated = tot.open - T[4];
+      var avg = (function () { var ds = open.filter(function (x) { return x.days !== null; }); return ds.length ? Math.round(ds.reduce(function (m, x) { return m + x.days; }, 0) / ds.length) : null; })();
+      // donut: overall age mix
+      var Rr = 62, Cc = 2 * Math.PI * Rr, off = 0, nz = T.filter(function (n) { return n; }).length;
+      var arcs = T.map(function (n, i) {
+        if (!n) return '';
+        var len = n / tot.open * Cc, g = nz > 1 ? 3 : 0;
+        var c = '<circle class="il-ag-s' + i + '" r="' + Rr + '" cx="80" cy="80" stroke-dasharray="' + Math.max(0, len - g) + ' ' + Cc + '" stroke-dashoffset="' + (-off) + '"><title>' + B[i][0] + ': ' + n + '</title></circle>';
+        off += len; return c;
+      }).join('');
+      var donut = '<div class="il-agdn"><svg viewBox="0 0 160 160" role="img" aria-label="Pending issues by age"><circle class="il-ag-bg" r="' + Rr + '" cx="80" cy="80"/><g transform="rotate(-90 80 80)">' + arcs + '</g></svg>' +
+        '<div class="il-agdn-c"><b>' + (avg === null ? '–' : avg) + '</b><span>avg. days open</span></div></div>';
+      var leg = '<div class="il-agleg">' + B.map(function (b, i) {
+        return '<div class="il-agl il-agl' + i + '"><i></i><span>' + b[0] + '</span><b>' + T[i] + '</b><em>' + (tot.open ? Math.round(T[i] / tot.open * 100) : 0) + '%</em></div>';
+      }).join('') + '</div>';
+      // per department: stacked bars, longest first
+      var big = Math.max.apply(null, rows.map(function (r) { return r.d.open; }).concat([1]));
+      var bars = rows.slice().sort(function (x, y) { return y.d.open - x.d.open; }).map(function (r) {
+        return '<button type="button" class="il-agrow" data-il-dept="' + esc(r.d.name) + '"><span class="il-agname"><i style="background:' + r.d.col + '"></i>' + esc(r.d.name) + '</span>' +
+          '<span class="il-agtrack"><span class="il-agfill" style="width:' + (r.d.open / big * 100) + '%">' + r.c.map(function (v, i) {
+            return v ? '<i class="il-ag-f' + i + '" style="flex:' + v + '" title="' + B[i][0] + ': ' + v + '">' + (v / big >= 0.06 ? v : '') + '</i>' : '';
+          }).join('') + '</span></span><b class="il-agtot">' + r.d.open + '</b>' +
+          '<span class="il-agold">' + (r.d.oldest === null ? '<span class="il-mute">no dates</span>' : '<span class="il-agechip ' + ageCls(r.d.oldest) + '">oldest ' + r.d.oldest + 'd</span>') + '</span></button>';
+      }).join('');
+      return '<section class="card il-card il-ageA"><div class="il-h"><div><h3>Age analysis</h3><p>How long the ' + tot.open + ' pending issues have been open · days since reported · click a bar to see its issues</p></div></div>' +
+        '<div class="il-agv"><div class="il-agsum">' + donut + leg + '</div><div class="il-agbars">' + bars + '</div></div></section>';
+    })();
+
+    $('app').innerHTML = '<section class="il">' + stats + deptCard + ageA + '</section>';
+    renderIssueRows();
+    bindIssues();
+  }
+
+  var ageCls = function (d) { return d > 60 ? 'a3' : d > 30 ? 'a2' : d > 7 ? 'a1' : 'a0'; };
+  var priTag = function (p) { return '<span class="il-pri il-pri-' + priCls(p) + '"><i></i>' + esc(p) + '</span>'; };
+  var stTag = function (x) { return '<span class="il-st il-st-' + (x.done ? 'd' : x.overdue ? 'l' : 'o') + '"><i></i>' + (x.done ? 'Resolved' : x.overdue ? 'Overdue' : 'Pending') + '</span>'; };
+  function issueOrder(a, b) {                                         // pending first, then overdue, priority, longest waiting
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+    var pa = PRI_RANK[norm(a.pri)], pb = PRI_RANK[norm(b.pri)];
+    pa = pa === undefined ? 9 : pa; pb = pb === undefined ? 9 : pb;
+    if (pa !== pb) return pa - pb;
+    return (b.days || 0) - (a.days || 0);
+  }
+
+  function issueTrend(months) {
+    var W = 560, H = 190, L = 30, R = 10, T = 14, B = 28;
+    var max = Math.max.apply(null, months.map(function (m) { return Math.max(m.rep, m.res); }).concat([1]));
+    var step = max <= 5 ? 1 : Math.ceil(max / 4);
+    var top = Math.ceil(max / step) * step;
+    var x = function (i) { return months.length < 2 ? L + (W - L - R) / 2 : L + i * (W - L - R) / (months.length - 1); };
+    var y = function (v) { return T + (H - T - B) * (1 - v / top); };
+    var grid = '';
+    for (var v = 0; v <= top; v += step) grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+    var every = Math.ceil(months.length / 8);
+    var labels = months.map(function (m, i) {
+      if (i % every && i !== months.length - 1) return '';
+      var mo = m.k % 12, yr = Math.floor(m.k / 12);
+      return '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + MONTHS[mo] + (mo === 0 || i === 0 ? ' ' + String(yr).slice(2) : '') + '</text>';
+    }).join('');
+    var line = function (k, cls) {
+      var pts = months.map(function (m, i) { return x(i) + ',' + y(m[k]); }).join(' ');
+      return '<polyline class="il-l ' + cls + '" points="' + pts + '"/>' + months.map(function (m, i) {
+        return '<circle class="' + cls + '" cx="' + x(i) + '" cy="' + y(m[k]) + '" r="3.5"><title>' + MONTHS[m.k % 12] + ' ' + Math.floor(m.k / 12) + ': ' + m[k] + (k === 'rep' ? ' reported' : ' resolved') + '</title></circle>';
+      }).join('');
+    };
+    return '<svg class="il-trend" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Issues reported and resolved per month"><g class="il-grid-l">' + grid + '</g><g class="il-ax">' + labels + '</g>' + line('rep', 'il-r') + line('res', 'il-d') + '</svg>';
+  }
+
+  function renderIssueRows() {
+    var body = $('il-body');
+    if (!body) return;
+    var base = issueFilter(S.issues.list, false, true);                 // everything except the status tab
+    var cnt = { '': base.length, open: 0, late: 0, done: 0 };
+    base.forEach(function (x) { if (x.done) cnt.done++; else { cnt.open++; if (x.overdue) cnt.late++; } });
+    $('il-tabs').innerHTML = [['', 'All'], ['open', 'Pending'], ['late', 'Overdue'], ['done', 'Resolved']].map(function (t) {
+      return '<button type="button" class="il-tab il-tab-' + (t[0] || 'all') + '" data-il-tab="' + t[0] + '" aria-pressed="' + ((S.is.status || '') === t[0]) + '">' + t[1] + '<b>' + cnt[t[0]] + '</b></button>';
+    }).join('');
+
+    var k = S.is.sort, dir = S.is.dir || 1;
+    var val = {
+      no: function (x) { var n = parseFloat(x.no); return isNaN(n) ? 1e9 : n; },
+      dept: function (x) { return x.dept.toLowerCase(); },
+      pri: function (x) { var r = PRI_RANK[norm(x.pri)]; return r === undefined ? 9 : r; },
+      rep: function (x) { return x.rep ? x.rep.getTime() : -1; },
+      days: function (x) { return x.days === null ? -1 : x.days; },
+      status: function (x) { return x.done ? 2 : x.overdue ? 0 : 1; }
+    };
+    var rows = issueFilter(S.issues.list).sort(k && val[k] ? function (a, b) {
+      var va = val[k](a), vb = val[k](b);
+      return (va < vb ? -1 : va > vb ? 1 : 0) * dir || issueOrder(a, b);
+    } : issueOrder);
+    $('il-count').textContent = 'Showing ' + rows.length + ' of ' + S.issues.list.length + ' issues' + (k ? '' : ' · pending and overdue first');
+    body.innerHTML = rows.length ? rows.map(function (x, i) {
+      var meta = [x.by ? 'Reported by ' + esc(x.by) : '', x.jira ? '<span class="il-jira">' + esc(x.jira) + '</span>' : ''].filter(Boolean).join('<span class="il-sep">·</span>');
+      var age = x.days === null ? '<span class="il-mute">–</span>' :
+        '<div class="il-agec ' + (x.done ? 'done' : ageCls(x.days)) + '"><b>' + x.days + '<small>d</small></b><span class="il-agebar"><i style="width:' + Math.min(100, x.days / 90 * 100) + '%"></i></span><em>' + (x.done ? 'to resolve' : 'open') + '</em></div>';
+      return '<tr tabindex="0" data-il-row="' + x.id + '" class="' + (x.overdue ? 'il-late' : x.done ? 'il-done-r' : '') + '">' +
+        '<td class="il-no" title="Sheet No. ' + esc(x.no || '–') + '">' + (i + 1) + '</td>' +
+        '<td class="il-dep"><span title="' + esc(x.dept) + '">' + esc(x.dept) + '</span></td>' +
+        '<td class="il-mat"><span>' + esc(x.matter) + '</span>' + (meta ? '<div class="il-meta">' + meta + '</div>' : '') + '</td>' +
+        '<td>' + priTag(x.pri) + '</td>' +
+        '<td class="il-dt">' + dShort(x.rep) + (x.commit && !x.done ? '<div class="il-meta' + (x.overdue ? ' il-red' : '') + '">Commit ' + dShort(x.commit) + '</div>' : '') + (x.done && x.res ? '<div class="il-meta il-green">Resolved ' + dShort(x.res) + '</div>' : '') + '</td>' +
+        '<td class="il-days">' + age + '</td>' +
+        '<td class="il-com">' + (x.yaluC ? '<span>' + esc(x.yaluC) + '</span>' : '<span class="il-mute">No update yet</span>') + (x.last ? '<div class="il-meta">Updated ' + dShort(x.last) + '</div>' : '') + '</td>' +
+        '<td>' + stTag(x) + '</td></tr>';
+    }).join('') : '<tr><td colspan="8" class="il-empty">No issues match these filters.</td></tr>';
+  }
+
+  function openIssue(id) {
+    var x = S.issues.list.filter(function (i) { return i.id === id; })[0];
+    if (!x) return;
+    var f = function (label, v) { return '<div class="il-f"><span>' + label + '</span><div>' + (v ? esc(v).replace(/\n/g, '<br>') : '<em>–</em>') + '</div></div>'; };
+    var box = document.createElement('div');
+    box.className = 'il-drawer';
+    box.innerHTML = '<div class="il-shade" data-il-close="1"></div><aside class="il-panel" role="dialog" aria-modal="true" aria-label="Issue details">' +
+      '<div class="il-ph"><div><span class="il-eye">' + esc(x.dept) + ' · Sheet No. ' + esc(x.no || '–') + '</span>' +
+        '<div class="il-tags">' + stTag(x) + priTag(x.pri) + '</div></div>' +
+        '<button type="button" class="il-x" data-il-close="1" aria-label="Close">✕</button></div>' +
+      '<div class="il-pb"><p class="il-matter">' + esc(x.matter).replace(/\n/g, '<br>') + '</p>' +
+      '<div class="il-kv">' +
+        '<div><span>Reported</span><b>' + dShort(x.rep) + '</b></div>' +
+        '<div><span>Commitment</span><b' + (x.overdue ? ' class="il-red"' : '') + '>' + dShort(x.commit) + '</b></div>' +
+        '<div><span>Resolved</span><b>' + dShort(x.res) + '</b></div>' +
+        '<div><span>' + (x.done ? 'Days to resolve' : 'Days open') + '</span><b>' + (x.days === null ? '–' : x.days) + '</b></div></div>' +
+      '<h4>Imo</h4>' + f('Reported by', x.by) + f('Assigned to', x.asg) + f('Imo comment', x.imoC) + f('Imo remark', x.imoR) +
+      '<h4>Vendor (Yalu)</h4>' + f('Jira ticket', x.jira) + f('Yalu comment', x.yaluC) + f('Yalu remark', x.yaluR) + f('Last update', x.last ? dShort(x.last) : x.lastTxt) +
+      f('HOD', x.hod) + '</div></aside>';
+    document.body.appendChild(box);
+    requestAnimationFrame(function () { box.classList.add('on'); });
+    var close = function () { box.classList.remove('on'); document.removeEventListener('keydown', key); setTimeout(function () { box.remove(); }, 250); };
+    var key = function (e) { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    box.addEventListener('click', function (e) { if (e.target.closest('[data-il-close]')) close(); });
+    box.querySelector('.il-x').focus();
+  }
+
+  /* Popup with one department's issues: red line = pending, green line = resolved. */
+  function openDeptPopup(name) {
+    var xs = S.issues.list.filter(function (x) { return x.dept === name; });
+    if (!xs.length) return;
+    var open = xs.filter(function (x) { return !x.done; }), done = xs.length - open.length;
+    var late = open.filter(function (x) { return x.overdue; }).length;
+    var rate = Math.round(done / xs.length * 100), hod = xs[0].hod || '';
+    var view = 'all';
+    var row = function (x, i) {
+      var when = x.done
+        ? '<b class="il-green">Resolved ' + dShort(x.res) + '</b>' + (x.days !== null ? '<small>' + x.days + ' days to resolve</small>' : '')
+        : (x.days !== null ? '<b class="il-age-t ' + ageCls(x.days) + '">Open ' + x.days + ' days</b>' : '<b class="il-mute">No reported date</b>') +
+          (x.commit ? '<small' + (x.overdue ? ' class="il-red"' : '') + '>Commit ' + dShort(x.commit) + '</small>' : '');
+      return '<button type="button" class="il-dpr ' + (x.done ? 'is-done' : 'is-open') + '" data-il-card="' + x.id + '">' +
+        '<span class="il-dpr-no" title="Sheet No. ' + esc(x.no || '–') + '">' + (i + 1) + '</span>' +
+        '<span class="il-dpr-m"><span>' + esc(x.matter) + '</span>' + (x.yaluC ? '<small>Vendor: ' + esc(x.yaluC) + '</small>' : '') + '</span>' +
+        '<span class="il-dpr-p">' + priTag(x.pri) + '</span>' +
+        '<span class="il-dpr-r">' + (x.rep ? dShort(x.rep) : '<span class="il-mute">–</span>') + (x.by ? '<small>' + esc(x.by) + '</small>' : '') + '</span>' +
+        '<span class="il-dpr-w">' + when + '</span>' +
+        '<span class="il-dpr-s">' + stTag(x) + '</span></button>';
+    };
+    var box = document.createElement('div');
+    box.className = 'il-modal';
+    box.innerHTML = '<div class="il-shade" data-il-mclose="1"></div>' +
+      '<section class="il-dialog" role="dialog" aria-modal="true" aria-label="' + esc(name) + ' issues">' +
+        '<header class="il-dh"><div class="il-dh-l"><span class="il-eye">Department issues</span><h3>' + esc(name) + '</h3>' + (hod ? '<p>HOD · ' + esc(hod) + '</p>' : '') + '</div>' +
+          '<div class="il-dh-s"><div><b>' + xs.length + '</b><span>Total</span></div><div class="o"><b>' + open.length + '</b><span>Pending</span></div>' +
+          '<div class="d"><b>' + done + '</b><span>Resolved</span></div><div class="l"><b>' + late + '</b><span>Overdue</span></div>' +
+          '<div class="r"><span class="il-ring il-ring-s" style="--p:' + rate + '"><i></i><em>' + rate + '%</em></span></div></div>' +
+          '<button type="button" class="il-x" data-il-mclose="1" aria-label="Close">✕</button></header>' +
+        '<div class="il-dbar"><div class="il-dsplit"><i class="il-bo" style="flex:' + open.length + '"></i><i class="il-bd" style="flex:' + done + '"></i></div>' +
+          '<div class="il-tabs" role="group" aria-label="Show">' +
+            '<button type="button" class="il-tab il-tab-all" data-il-mview="all" aria-pressed="true">All<b>' + xs.length + '</b></button>' +
+            '<button type="button" class="il-tab il-tab-open" data-il-mview="open" aria-pressed="false">Pending<b>' + open.length + '</b></button>' +
+            '<button type="button" class="il-tab il-tab-done" data-il-mview="done" aria-pressed="false">Resolved<b>' + done + '</b></button></div>' +
+          '<div class="il-legend"><span><i class="il-dot il-dot-o"></i>Pending</span><span><i class="il-dot il-dot-d"></i>Resolved</span></div></div>' +
+        '<div class="il-dl-head"><span>#</span><span>Issue</span><span>Priority</span><span>Reported</span><span>Timeline</span><span>Status</span></div>' +
+        '<div class="il-dlist2" id="il-dlist2"></div></section>';
+    var fill = function () {
+      var list = xs.filter(function (x) { return view === 'all' || (view === 'open' ? !x.done : x.done); }).sort(issueOrder);
+      box.querySelector('#il-dlist2').innerHTML = list.length ? list.map(row).join('') : '<div class="il-kempty">No issues here.</div>';
+    };
+    fill();
+    document.body.appendChild(box);
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(function () { box.classList.add('on'); });
+    var close = function () {
+      box.classList.remove('on'); document.removeEventListener('keydown', key); document.body.style.overflow = '';
+      setTimeout(function () { box.remove(); }, 220);
+    };
+    var key = function (e) { if (e.key === 'Escape' && !document.querySelector('.il-drawer')) close(); };
+    document.addEventListener('keydown', key);
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('[data-il-mclose]')) { close(); return; }
+      var v = e.target.closest('[data-il-mview]');
+      if (v) {
+        view = v.getAttribute('data-il-mview');
+        box.querySelectorAll('[data-il-mview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === v)); });
+        fill(); return;
+      }
+      var c = e.target.closest('[data-il-card]');
+      if (c) openIssue(Number(c.getAttribute('data-il-card')));
+    });
+    box.querySelector('.il-x').focus();
+  }
+
+  function syncStatCards() {
+    document.querySelectorAll('.il-stat[data-il-status]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-il-status') === (S.is.status || ''))); });
+  }
+
+  function bindIssues() {
+    var app = $('app'), qT;
+    var rerender = function () { renderIssues(); };
+    if ($('il-q')) $('il-q').addEventListener('input', function (e) { clearTimeout(qT); qT = setTimeout(function () { S.is.q = e.target.value; renderIssueRows(); }, 150); });
+    if ($('il-dept')) $('il-dept').addEventListener('change', function (e) { S.is.dept = e.target.value; rerender(); });
+    if ($('il-pri')) $('il-pri').addEventListener('change', function (e) { S.is.pri = e.target.value; rerender(); });
+    app.querySelector('.il').addEventListener('click', function (e) {
+      var d = e.target.closest('[data-il-dept]');
+      if (d) { openDeptPopup(d.getAttribute('data-il-dept')); return; }
+      var c = e.target.closest('[data-il-card]');
+      if (c) { openIssue(Number(c.getAttribute('data-il-card'))); return; }
+      var tb = e.target.closest('[data-il-tab]');
+      if (tb) { S.is.status = tb.getAttribute('data-il-tab'); renderIssueRows(); syncStatCards(); return; }
+      var so = e.target.closest('[data-il-sort]');
+      if (so) { var sk = so.getAttribute('data-il-sort'); if (S.is.sort === sk) { if (S.is.dir > 0) S.is.dir = -1; else S.is.sort = ''; } else { S.is.sort = sk; S.is.dir = 1; } rerender(); return; }
+      var s = e.target.closest('[data-il-status]');
+      if (s) { var v = s.getAttribute('data-il-status'); S.is.status = S.is.status === v ? '' : v; rerender(); return; }
+      if (e.target.closest('[data-il-clear]')) { S.is = { dept: '', status: '', pri: '', q: '', sort: S.is.sort, dir: S.is.dir }; rerender(); return; }
+      var r = e.target.closest('tr[data-il-row]');
+      if (r) openIssue(Number(r.getAttribute('data-il-row')));
+    });
+    app.querySelector('.il').addEventListener('keydown', function (e) {
+      var r = e.target.closest('tr[data-il-dept]');
+      if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); }
+    });
+    if ($('il-body')) $('il-body').addEventListener('keydown', function (e) {
+      var r = e.target.closest('tr[data-il-row]');
+      if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openIssue(Number(r.getAttribute('data-il-row'))); }
+    });
   }
 
   /* ================= ERP KPIs tab: the five ERP Division KPIs, pending until their data is collected ================= */
@@ -1720,7 +2233,46 @@
     ['ERP Data Accuracy Rate', '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'],
     ['ERP Process Automation', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>']
   ];
+  /* ERP KPIs sign-in. Only a SHA-256 hash of "username(lower-case):password" is stored here.
+     To change it: run  node -e "console.log(require('crypto').createHash('sha256').update('mis:NEWPASS').digest('hex'))"
+     and paste the result below. This is a privacy screen (the site has no server check), not strong security. */
+  var KPI_HASH = 'f48f7bde99ead0c20c6b7ffe7102ddf0147fd047f75cfa9b0ff78d90f87804b7';
+  function kpiUnlocked() { try { return sessionStorage.getItem('erp-kpi-ok') === KPI_HASH; } catch (e) { return false; } }
+  function sha256(t) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(function (b) {
+      return Array.prototype.map.call(new Uint8Array(b), function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
+    });
+  }
+  function renderKpiLock() {
+    $('subtitle').textContent = 'Restricted section · sign in to view';
+    $('app').innerHTML = '<section class="kl"><form class="card kl-card" id="kl-form" autocomplete="off">' +
+      '<span class="kl-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/></svg></span>' +
+      '<h2>ERP KPIs</h2><p>This section is restricted. Sign in to continue.</p>' +
+      '<label class="kl-f"><span>Username</span><input id="kl-u" name="kl-id" type="text" required autocomplete="off" autocapitalize="off" spellcheck="false" readonly></label>' +
+      '<label class="kl-f"><span>Password</span><span class="kl-pw"><input id="kl-p" name="kl-key" type="password" required autocomplete="new-password" readonly><button type="button" class="kl-eye" id="kl-eye" aria-label="Show password">Show</button></span></label>' +
+      '<div class="kl-err" id="kl-err" role="alert"></div>' +
+      '<button type="submit" class="kl-go">Sign in</button></form></section>';
+    // browsers fill saved logins into empty forms; keep the fields read-only until the user clicks into them
+    ['kl-u', 'kl-p'].forEach(function (id) { var f = $(id); var on = function () { f.removeAttribute('readonly'); }; f.addEventListener('focus', on); f.addEventListener('pointerdown', on); f.value = ''; });
+    setTimeout(function () { $('kl-u').value = ''; $('kl-p').value = ''; $('kl-u').removeAttribute('readonly'); $('kl-p').removeAttribute('readonly'); $('kl-u').focus(); }, 350);
+    $('kl-eye').addEventListener('click', function () {
+      var p = $('kl-p'), show = p.type === 'password';
+      p.type = show ? 'text' : 'password'; this.textContent = show ? 'Hide' : 'Show';
+    });
+    $('kl-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var u = $('kl-u').value.trim().toLowerCase(), p = $('kl-p').value;
+      if (!window.crypto || !crypto.subtle) { $('kl-err').textContent = 'This browser cannot check the password here.'; return; }
+      sha256(u + ':' + p).then(function (h) {
+        if (h === KPI_HASH) { try { sessionStorage.setItem('erp-kpi-ok', KPI_HASH); } catch (er) {} renderKpiTab(); return; }
+        $('kl-err').textContent = 'Incorrect username or password.';
+        $('kl-p').value = ''; $('kl-p').focus();
+        var f = $('kl-form'); f.classList.remove('kl-shake'); void f.offsetWidth; f.classList.add('kl-shake');
+      });
+    });
+  }
   function renderKpiTab() {
+    if (!kpiUnlocked()) { renderKpiLock(); return; }
     var pend = '<span class="kt-pend"><i></i>Pending</span>';
     $('app').innerHTML = '<section class="kt">' +
       '<div class="kt-head"><div><span class="kt-eye">ERP Division</span><h2>Key Performance Indicators</h2></div>' +
@@ -1746,10 +2298,17 @@
       return;
     }
     Array.prototype.forEach.call($('tabs').children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === S.tab)); });
+    var cur = document.querySelector('#tabs [data-tab="' + S.tab + '"] span');
+    Array.prototype.forEach.call(document.querySelectorAll('#sn-sub [data-sv]'), function (b) { b.setAttribute('aria-pressed', String(S.tab === 'summary' && b.getAttribute('data-sv') === (S.sumView === 'tasks' ? 'tasks' : 'overview'))); });
+    if ($('sn-sub')) $('sn-sub').classList.toggle('on', S.tab === 'summary');
+    if (cur && $('page-title')) { $('page-title').textContent = S.tab === 'summary' ? (S.sumView === 'tasks' ? 'Task Breakdown' : 'Executive Summary') : cur.textContent; document.title = cur.textContent + ' · ERP Implementation'; }
     if (S.tab !== 'summary' && $('viewslot')) $('viewslot').innerHTML = '';   // Overview / Task Breakdown only on Executive Summary
+    if (S.tab !== 'scope') S.sdBack = null;
+    if (S.tab === 'scope' && S.sdBack && $('viewslot')) $('viewslot').innerHTML = '<button type="button" class="btn hd-back" data-sd-back="1" title="Back to Task Breakdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Back to Task Breakdown<small>' + esc(S.sdBack.dept || '') + '</small></button>';
     if (S.tab === 'summary') { if (S.sumView === 'tasks') renderTasks(); else renderSummary(animate); return; }
     if (S.tab === 'scope') { renderScope(); return; }
     if (S.tab === 'kpis') { renderKpiTab(); return; }
+    if (S.tab === 'issues') { renderIssues(); return; }
     if (S.tab !== 'tracker') { renderSoon(S.tab); return; }
     var wk = m.weeks[S.sel];
     $('subtitle').textContent = 'Status as of ' + wk.label + (wk.date ? ' · ' + niceDate(wk.date, true) : '') + ' · ' + m.depts.length + ' departments';
@@ -1796,10 +2355,10 @@
     $('refresh').disabled = false;
     if (data.brand && !S.brand) {
       S.brand = data.brand;
-      if (data.brand.name) $('company').textContent = data.brand.name;      // from COMPANY_NAME in Code.gs
+      if (data.brand.name) { $('company').textContent = data.brand.name; if ($('sn-company')) $('sn-company').textContent = data.brand.name; }   // from COMPANY_NAME in Code.gs
       var src = data.brand.logo || data.brand.logoUrl, why = data.brand.logoError;
       var logoNote = function () {
-        $('logo').hidden = true;
+        $('logo').hidden = true; if ($('sn-logo')) $('sn-logo').hidden = true;
         $('logo-note').textContent = 'Logo not loaded' + (why ? ': ' + why : '') + '. In the Apps Script editor run "authorizeLogo" once, then deploy a new version.';
         $('logo-note').hidden = false;
       };
@@ -1808,10 +2367,12 @@
         $('logo').alt = (data.brand.name || 'Company') + ' logo';
         $('logo').src = src;
         $('logo').hidden = false;
+        if ($('sn-logo')) { $('sn-logo').alt = $('logo').alt; $('sn-logo').src = src; $('sn-logo').hidden = false; }   // copy in the side panel
       } else if (why) logoNote();
     }
     S.model = build(data);
     S.tasks = orderLike(taskModel(data), S.model.depts);
+    S.issues = issueModel(data);
     if (!S.picked || S.sel >= S.model.weeks.length) S.sel = S.model.latest;   // follow the newest week unless the viewer chose one
     $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     var sig = JSON.stringify(data.tabs);     // animate only on first load or when the sheet actually changed
@@ -1904,6 +2465,31 @@
   $('refresh').addEventListener('click', load);
   var resizeTimer;
   window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { if (S.model) { drawCharts(); drawJourney(false); placePops(); if (S.tab === 'summary' && S.sumView !== 'tasks') drawOverall(); } }, 150); });
+  document.addEventListener('click', function (e) {
+    var g = e.target.closest('[data-go-scope]');
+    if (!g || !S.model) return;
+    e.preventDefault();
+    S.sdBack = { dept: S.tkDept };   // remember where we came from
+    S.tab = 'scope'; S.sdFilter = 'all'; S.sdQ = ''; S.sdView = 'list'; S.sdFocus = g.getAttribute('data-go-scope');
+    render(true);
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-sd-back]') || !S.sdBack) return;
+    S.tkDept = S.sdBack.dept; S.tkMode = 'list'; S.sdBack = null;
+    S.tab = 'summary'; S.sumView = 'tasks';
+    render(true);
+    window.scrollTo(0, 0);
+  });
+  if ($('sn-sub')) $('sn-sub').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-sv]');
+    if (!b || !S.model) return;
+    var v = b.getAttribute('data-sv');
+    if (S.tab === 'summary' && v === (S.sumView === 'tasks' ? 'tasks' : 'overview')) return;
+    S.tab = 'summary'; S.sumView = v;
+    if (v === 'tasks') tkSeen(true);
+    render(true);
+    window.scrollTo(0, 0);
+  });
   $('tabs').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-tab]');
     if (!b || !S.model || b.getAttribute('data-tab') === S.tab) return;

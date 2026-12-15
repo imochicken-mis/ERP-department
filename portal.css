@@ -158,3 +158,6 @@ body.pt-locked { overflow: hidden; }
 
 /* Log out button hidden while the login is switched off */
 #dash #logout[hidden] { display: none !important; }
+
+/* welcome screen (login off): no fields, just the Sign in button */
+.lg-welcome .lg-sub { margin-bottom: 28px; }
