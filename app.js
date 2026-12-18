@@ -222,18 +222,21 @@
     var baDone = at(T.baDone, sel), baAvg = at(T.baAvg, sel);
     var scope = at(T.scope, sel), appr = at(T.appr, sel);
     var rPct = at(T.rPct, sel), rDone = at(T.rDone, sel), rExp = at(T.rExp, sel);
-    var iOpen = at(T.iOpen, sel), iAll = at(T.iAll, sel), iDone = at(T.iDone, sel);
-    var avail = at(T.avail, sel), func = at(T.func, sel), inUse = at(T.inUse, sel);
-    var afiWs = [avail.w, func.w, inUse.w].filter(function (w) { return w >= 0; });
-    var afiOld = afiWs.length ? Math.min.apply(null, afiWs) : -1, afiNew = afiWs.length ? Math.max.apply(null, afiWs) : -1;
-    var afiStale = afiOld >= 0 && afiOld < sel
-      ? '<span class="stale" title="Not every AFI column is filled in for this week">' + (afiNew > afiOld ? 'partly ' : '') + 'as of ' + esc(m.weeks[afiOld].label) + '</span>' : '';
+    var masterIssues = S.issues ? S.issues.list : null;
+    var masterDone = masterIssues ? masterIssues.filter(function (x) { return x.done; }).length : null;
+    var masterOpen = masterIssues ? masterIssues.length - masterDone : null;
+    var taskAverage = function (key) {
+      var vals = (S.tasks || []).map(function (d) { return numOf(d[key]); }).filter(isNum);
+      return vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : null;
+    };
+    var avail = taskAverage('a'), func = taskAverage('f'), inUse = taskAverage('u');
 
-    var baYes = at(T.baYes, sel), baYesPct = at(T.baYesPct, sel), scopePct = at(T.scopePct, sel), iPct = at(T.iPct, sel);
+    var baYes = at(T.baYes, sel), baYesPct = at(T.baYesPct, sel), scopePct = at(T.scopePct, sel);
     var topIssue = '';
-    if (iAll.w >= 0) {
-      var best = -1;
-      m.M.iAll[iAll.w].forEach(function (v, i) { if (isNum(v) && v > best) { best = v; topIssue = m.depts[i] + ' (' + fmt(v) + ')'; } });
+    if (masterIssues) {
+      var issueCounts = Object.create(null), best = 0;
+      masterIssues.forEach(function (x) { issueCounts[x.dept] = (issueCounts[x.dept] || 0) + 1; });
+      Object.keys(issueCounts).forEach(function (name) { if (issueCounts[name] > best) { best = issueCounts[name]; topIssue = name + ' (' + fmt(best) + ')'; } });
     }
     var head = function (label, emoji) { return '<div class="t-top"><div class="t-label">' + label + '</div><span class="t-emoji" aria-hidden="true">' + icon(emoji) + '</span></div>'; };
 
@@ -257,9 +260,9 @@
       '<div class="t-foot">' + deltaTag(T.rPct, rPct, { unit: '%' }) + staleTag(rDone.w) + '</div>',
 
       head('Current issues', '🚨') +
-      '<div class="t-value c-crit">' + fmt(iAll.v) + '</div>' +
-      '<div class="t-sub"><b>' + fmt(iDone.v) + '</b> resolved' + (topIssue ? ' · Most: ' + esc(topIssue) : '') + '</div>' +
-      '<div class="t-foot">' + deltaTag(T.iAll, iAll, { unit: '%', rel: true, downIsGood: true }) + staleTag(iAll.w) + '</div>',
+      '<div class="t-value c-crit">' + fmt(masterIssues ? masterIssues.length : null) + '</div>' +
+      '<div class="t-sub"><b>' + fmt(masterDone) + '</b> resolved · ' + fmt(masterOpen) + ' open' + (topIssue ? ' · Most: ' + esc(topIssue) : '') + '</div>' +
+      '<div class="t-foot"><span class="dpill"><span class="delta flat">Master Issue Log · current</span></span></div>',
 
       head('Scope documents', '📄') +
       '<div class="t-value">' + fmt(scope.v) + '<small>/ ' + n + '</small></div>' +
@@ -267,8 +270,8 @@
       '<div class="t-foot">' + (m.fixed.scope ? '<span class="dpill"><span class="delta flat">current status · not tracked weekly</span></span>' : deltaTag(T.scopePct, scopePct, { unit: '%' }) + staleTag(scope.w)) + '</div>',
 
       head('System readiness (AFI)', '⚙️') +
-      '<div class="afi-rows">' + afiRow('Availability', avail.v, 'var(--s1)') + afiRow('Functionality', func.v, 'var(--s2)') + afiRow('In use', inUse.v, 'var(--s3)') + '</div>' +
-      '<div class="t-foot">' + deltaTag(T.inUse, inUse, { unit: '% in use' }) + afiStale + '</div>'
+      '<div class="afi-rows">' + afiRow('Availability', avail, 'var(--s1)') + afiRow('Functionality', func, 'var(--s2)') + afiRow('In use', inUse, 'var(--s3)') + '</div>' +
+      '<div class="t-foot"><span class="dpill"><span class="delta flat">Task Breakdown · current</span></span></div>'
     ];
     var pops = kpiDetails();
     return '<section class="kpis" id="kpis">' + tiles.map(function (t, k) {
@@ -280,13 +283,13 @@
   function kpiDetails() {
     var m = S.model, sel = S.sel;
     var rows = m.depts.map(function (name, i) {
-      var exp = deptVal('rExp', i, sel), done = deptVal('rDone', i, sel), all = deptVal('iAll', i, sel), res = deptVal('iDone', i, sel);
+      var exp = deptVal('rExp', i, sel), done = deptVal('rDone', i, sel), issues = masterDeptIssues(name), tasks = taskDeptValues(i);
       return {
         no: i + 1, name: name, baYes: isYes(deptVal('ba', i, sel)), ba: deptVal('baPct', i, sel),
         scope: isYes(deptVal('scope', i, sel)), appr: isYes(deptVal('appr', i, sel)),
         exp: exp, done: isNum(exp) ? (isNum(done) ? done : 0) : null,
-        all: all, res: isNum(all) ? (isNum(res) ? res : 0) : null,
-        avail: deptVal('avail', i, sel), func: deptVal('func', i, sel), inUse: deptVal('inUse', i, sel)
+        all: issues.all, res: issues.resolved,
+        avail: tasks.avail, func: tasks.func, inUse: tasks.inUse
       };
     });
     var title = function (t, s) { return '<div class="p-title">' + t + (s ? '<span>' + s + '</span>' : '') + '</div>'; };
@@ -574,22 +577,35 @@
   }
 
   /* ================= departments ================= */
+  function taskDeptValues(i) {
+    var d = S.tasks && S.tasks[i];
+    var vals = d ? [numOf(d.a), numOf(d.f), numOf(d.u)] : [null, null, null];
+    var mean = vals.filter(isNum);
+    var overall = d ? numOf(d.progress) : null;
+    if (!isNum(overall)) overall = mean.length ? mean.reduce(function (a, b) { return a + b; }, 0) / mean.length : null;
+    return { avail: vals[0], func: vals[1], inUse: vals[2], overall: overall };
+  }
+  function masterDeptIssues(name) {
+    if (!S.issues) return { all: null, resolved: null, open: null };
+    var xs = S.issues.list.filter(function (x) { return norm(x.dept) === norm(name); });
+    var resolved = xs.filter(function (x) { return x.done; }).length;
+    return { all: xs.length, resolved: resolved, open: xs.length - resolved };
+  }
   function deptRows() {
     var m = S.model, sel = S.sel;
     var rows = m.depts.map(function (name, i) {
       var exp = deptVal('rExp', i, sel), done = deptVal('rDone', i, sel);
-      var all = deptVal('iAll', i, sel), res = deptVal('iDone', i, sel);
+      var tasks = taskDeptValues(i), issues = masterDeptIssues(name);
       var baW = weekOf('baPct', sel), prevW = baW > 0 ? weekOf('baPct', baW - 1) : -1;
       var ba = deptVal('baPct', i, sel);
       return {
         no: i + 1, name: name, ba: ba,
         baPrev: prevW >= 0 ? m.M.baPct[prevW][i] : null,
         scope: isYes(deptVal('scope', i, sel)), appr: isYes(deptVal('appr', i, sel)),
-        avail: deptVal('avail', i, sel), func: deptVal('func', i, sel), inUse: deptVal('inUse', i, sel),
+        avail: tasks.avail, func: tasks.func, inUse: tasks.inUse, overall: tasks.overall,
         exp: exp, done: isNum(exp) ? (isNum(done) ? done : 0) : null,
         rPct: isNum(exp) && exp > 0 ? (isNum(done) ? done : 0) / exp * 100 : null,
-        all: all, res: isNum(all) ? (isNum(res) ? res : 0) : null,
-        open: isNum(all) ? all - (isNum(res) ? res : 0) : null
+        all: issues.all, res: issues.resolved, open: issues.open
       };
     });
     var q = norm(S.q);
@@ -627,8 +643,8 @@
     if (!name) return;
     var v = function (key) { return deptVal(key, i, sel); };
     var ba = v('baPct'), exp = v('rExp'), done = isNum(exp) ? (isNum(v('rDone')) ? v('rDone') : 0) : null;
-    var all = v('iAll'), res = isNum(all) ? (isNum(v('iDone')) ? v('iDone') : 0) : null;
-    var inUse = v('inUse'), zone = isNum(inUse) ? ZONES[zoneOf(inUse)] : null, ic = iconOf(name);
+    var issues = masterDeptIssues(name), all = issues.all, res = issues.resolved;
+    var tasks = taskDeptValues(i), inUse = tasks.inUse, zone = isNum(inUse) ? ZONES[zoneOf(inUse)] : null, ic = iconOf(name);
     var chip = function (ok, yes, noText) { return '<span class="chip' + (ok ? ' yes' : '') + '">' + (ok ? '✓ ' + yes : noText) + '</span>'; };
     var sec = function (title, body) { return '<section class="m-sec"><h4>' + title + '</h4>' + body + '</section>'; };
     var big = function (value, small) { return '<div class="m-big">' + value + (small ? '<small>' + small + '</small>' : '') + '</div>'; };
@@ -649,7 +665,7 @@
       '<div class="m-grid">' +
         sec('✅ Business analysis (BA)', big(pct(ba), 'BA progress') + meter(ba) +
           '<div class="chips">' + chip(isYes(v('ba')), 'BA done', 'BA pending') + chip(isYes(v('scope')), 'Scope doc prepared', 'Scope doc pending') + chip(isYes(v('appr')), 'Scope doc approved', 'Approval pending') + '</div>') +
-        sec('⚙️ System readiness (AFI)', '<div class="afi-rows">' + afiRow('Availability', v('avail'), 'var(--s1)') + afiRow('Functionality', v('func'), 'var(--s2)') + afiRow('In use', inUse, 'var(--s3)') + '</div>') +
+        sec('⚙️ System readiness (AFI)', '<div class="afi-rows">' + afiRow('Availability', tasks.avail, 'var(--s1)') + afiRow('Functionality', tasks.func, 'var(--s2)') + afiRow('In use', inUse, 'var(--s3)') + '</div>') +
         sec('📊 Reports', big(fmt(exp), 'total reports') + meter(isNum(exp) && exp ? done / exp * 100 : null) +
           '<div class="m-line"><span><b class="ok">' + fmt(done) + '</b> completed' + (isNum(exp) && exp ? ' · ' + pct(done / exp * 100) : '') + '</span><span><b class="wait">' + (isNum(exp) ? fmt(exp - done) : '–') + '</b> pending</span></div>') +
         sec('🚨 Issues', big(fmt(all), 'issues raised') + meter(isNum(all) && all ? res / all * 100 : null, 'var(--good)') +
@@ -824,17 +840,25 @@
     var mean = function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; };
     var rows = m.depts.map(function (name, i) {
       var v = function (k) { return deptVal(k, i, sel); };
+      var td = S.tasks && S.tasks[i], taskA = td ? numOf(td.a) : null, taskF = td ? numOf(td.f) : null, taskU = td ? numOf(td.u) : null;
+      var taskOverall = td ? numOf(td.progress) : null;
+      if (!isNum(taskOverall)) taskOverall = mean([taskA, taskF, taskU].filter(isNum));
+      var issues = S.issues ? S.issues.list.filter(function (x) { return norm(x.dept) === norm(name); }) : null;
+      var all = issues ? issues.length : null, res = issues ? issues.filter(function (x) { return x.done; }).length : null;
       var exp = v('rExp'), done = isNum(exp) ? (isNum(v('rDone')) ? v('rDone') : 0) : null;
-      var all = v('iAll'), res = isNum(all) ? (isNum(v('iDone')) ? v('iDone') : 0) : null;
       return {
-        no: i + 1, name: name, overall: mean([v('avail'), v('func'), v('inUse')].filter(isNum)), ba: v('baPct'), inUse: v('inUse'), avail: v('avail'), func: v('func'),
+        no: i + 1, name: name, overall: taskOverall, ba: v('baPct'), inUse: taskU, avail: taskA, func: taskF,
         scope: isYes(v('scope')), appr: isYes(v('appr')), rPct: isNum(exp) && exp > 0 ? done / exp * 100 : null,
-        all: all, res: res, open: isNum(all) ? all - res : null
+        all: all, res: res, open: issues ? all - res : null
       };
     });
     var cur = function (key) { return at(T[key], sel); };
     var overall = cur('overall'), avail = cur('avail'), func = cur('func'), inUse = cur('inUse');
     var z = level(overall.v) || ZONES[0];
+    // Gauge: same figure as Task Breakdown's Overall Progress (average of department progress, rounded).
+    var gaugeV = mean(rows.map(function (r) { return r.overall; }).filter(isNum));
+    if (isNum(gaugeV)) gaugeV = Math.round(gaugeV);
+    var gaugeZ = level(gaugeV) || ZONES[0];
     var statusText = ['Needs attention', 'In progress', 'On track'][ZONES.indexOf(z)];
     var counts = [0, 0, 0];
     rows.forEach(function (r) { if (isNum(r.inUse)) counts[zoneOf(r.inUse)]++; });
@@ -858,7 +882,7 @@
       '<div class="x-overall-body"><div class="x-overall-left">' +
         
       '</div><div class="x-overall-right">' +
-        '<div class="x-gauge ' + z.cls + '">' + gauge(overall.v) + '<div class="x-gnum"><span class="x-big">' + pct(overall.v) + '</span></div></div>' +
+        '<div class="x-gauge ' + gaugeZ.cls + '">' + gauge(gaugeV) + '<div class="x-gnum"><span class="x-big">' + pct(gaugeV) + '</span></div></div>' +
         '<div class="x-gmeta"><span class="x-gcap">Overall Progress</span></div>' +
       '</div></div><div class="x-overall-usage">' +
         (old.length ? '<p class="x-note">' + old.map(function (p) { return p[0]; }).join(', ') + ' not yet updated for ' + esc(wk.label) + '; last figures used.</p>' : '') +
@@ -873,15 +897,19 @@
     };
     var baYes = cur('baYes'), baAvg = cur('baAvg'), rDone = cur('rDone'), rExp = cur('rExp'), rPct = cur('rPct');
     var iAll = cur('iAll'), iDone = cur('iDone'), scope = cur('scope'), appr = cur('appr');
+    var taskAvg = function (key) { return mean(rows.map(function (r) { return r[key]; }).filter(isNum)); };
+    var masterIssues = S.issues ? S.issues.list : null;
+    var masterDone = masterIssues ? masterIssues.filter(function (x) { return x.done; }).length : null;
+    var masterOpen = masterIssues ? masterIssues.length - masterDone : null;
     var figs = '<div class="x-figs x-figs8">' +
       fig('🏢', 'Total departments', n, '', 'in the ERP rollout scope', '', '', 'slate') +
       fig('✅', 'BA completed', fmt(baYes.v), 'of ' + n, 'average BA progress ' + pct(baAvg.v), deltaTag(T.baAvg, baAvg, { unit: '%' }), 'c-good', 'green', baAvg.v) +
       fig('📄', 'Scope documents', fmt(scope.v), 'of ' + n, 'prepared · ' + fmt(appr.v) + ' approved', m.fixed.scope ? '<span class="dpill"><span class="delta flat">current status</span></span>' : deltaTag(T.scopePct, cur('scopePct'), { unit: '%' }), 'c-amber', 'amber', cur('scopePct').v) +
-      fig('🗂️', 'Availability', pct(avail.v), '', '', deltaTag(T.avail, avail, { unit: '%' }), 'c-teal', 'teal', avail.v) +
-      fig('🔧', 'Functionality', pct(func.v), '', '', deltaTag(T.func, func, { unit: '%' }), 'c-violet', 'violet', func.v) +
-      fig('⚙️', 'ERP in use', pct(inUse.v), '', '', deltaTag(T.inUse, inUse, { unit: '%' }), 'c-blue', 'blue', inUse.v) +
+      fig('🗂️', 'Availability', pct(taskAvg('avail')), '', 'Task Breakdown', '', 'c-teal', 'teal', taskAvg('avail')) +
+      fig('🔧', 'Functionality', pct(taskAvg('func')), '', 'Task Breakdown', '', 'c-violet', 'violet', taskAvg('func')) +
+      fig('⚙️', 'ERP in use', pct(taskAvg('inUse')), '', 'Task Breakdown', '', 'c-blue', 'blue', taskAvg('inUse')) +
       fig('📊', 'Reports completed', fmt(rDone.v), 'of ' + fmt(rExp.v), pct(rPct.v) + ' of all reports', deltaTag(T.rPct, rPct, { unit: '%' }), 'c-blue', 'blue', rPct.v) +
-      fig('🚨', 'Current issues', fmt(iAll.v), '', fmt(iDone.v) + ' resolved · ' + (isNum(iAll.v) ? fmt(iAll.v - iDone.v) : '–') + ' open', deltaTag(T.iAll, iAll, { unit: '%', rel: true, downIsGood: true }), 'c-crit', 'red', cur('iPct').v) +
+      fig('🚨', 'Current issues', fmt(masterIssues ? masterIssues.length : null), '', fmt(masterDone) + ' resolved · ' + fmt(masterOpen) + ' open · Master Issue Log', '', 'c-crit', 'red', masterIssues && masterIssues.length ? masterDone / masterIssues.length * 100 : null) +
       '</div>';
 
     /* A small status dot followed by the figure in plain text. */
@@ -995,7 +1023,11 @@
     var C = { dept: c('department'), cat: c('task category'), mt: c('m/t number'), st: c('s/t number'), ft: c('f/t number'), task: c('task') };
     ['availability', 'functionality', 'in use'].forEach(function (k, i) {
       var key = ['a', 'f', 'u'][i];
-      C[key] = c(k + ' %'); C[key + 'D'] = c(k + ' date'); C[key + 'W'] = c(k + ' week no');
+      var first = function (names) { for (var j = 0; j < names.length; j++) { var p = c(names[j]); if (p >= 0) return p; } return -1; };
+      C[key] = c(k + ' %'); C[key + 'W'] = c(k + ' week no');
+      C[key + 'E'] = first([k + ' expected completion date', k + ' expected date']);
+      if (C[key + 'E'] < 0) C[key + 'E'] = H.findIndex(function (h) { return h.indexOf(k) >= 0 && h.indexOf('expect') >= 0; });
+      C[key + 'D'] = first([k + ' actual completion date', k + ' actual date', k + ' date']);
     });
     var g = function (row, k) { return C[k] === undefined || C[k] < 0 ? '' : String(row[C[k]] || '').trim(); };
     var depts = [], byName = Object.create(null);
@@ -1004,8 +1036,8 @@
       var d = byName[name];
       if (!d) { d = byName[name] = { name: name, hod: '', progress: '', a: '', f: '', u: '', mains: [] }; depts.push(d); }
       var cat = g(row, 'cat').toLowerCase();
-      var item = { task: g(row, 'task'), no: g(row, 'ft') || g(row, 'st') || g(row, 'mt'), vals: ['a', 'f', 'u'].map(function (k) { return { v: g(row, k), date: g(row, k + 'D'), week: g(row, k + 'W') }; }) };
-      var blank = function () { return { task: '', no: '', vals: [{}, {}, {}].map(function () { return { v: '', date: '', week: '' }; }) }; };
+      var item = { task: g(row, 'task'), no: g(row, 'ft') || g(row, 'st') || g(row, 'mt'), vals: ['a', 'f', 'u'].map(function (k) { return { v: g(row, k), exp: g(row, k + 'E'), date: g(row, k + 'D'), week: g(row, k + 'W') }; }) };
+      var blank = function () { return { task: '', no: '', vals: [{}, {}, {}].map(function () { return { v: '', exp: '', date: '', week: '' }; }) }; };
       var main = d.mains[d.mains.length - 1];
       if (/main/.test(cat)) { item.subs = []; d.mains.push(item); }
       else if (/sub/.test(cat)) { if (!main) { main = blank(); main.subs = []; d.mains.push(main); } item.finals = []; main.subs.push(item); }
@@ -1074,7 +1106,7 @@
     });
     return names.map(function (name, i) {
       var d = matches[i];
-      return d && d.mains.length ? d : { name: d ? d.name : name, mains: [] };
+      return d || { name: name, mains: [] };
     });
   }
   function numOf(s) { var n = parseFloat(String(s).replace('%', '')); return isNaN(n) ? null : n; }
@@ -1298,6 +1330,222 @@
       b.addEventListener('click', function () { if (S.tkMode === b.getAttribute('data-tk-mode') || (!S.tkMode && b.getAttribute('data-tk-mode') === 'list')) return; S.tkMode = b.getAttribute('data-tk-mode'); renderTasks(); });
     });
   }
+  /* Task sheet dates arrive as month/day/year (e.g. 12/05/2026 = 5 Dec); other formats use issueDate. */
+  function tcDate(s) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s || '').trim());
+    if (m) { var d = new Date(+m[3], +m[1] - 1, +m[2]); if (d.getMonth() === +m[1] - 1 && d.getDate() === +m[2]) return d; }
+    return issueDate(s);
+  }
+  function tkCalendarEvents(dept) {
+    var events = [], depts = Array.isArray(dept) ? dept : [dept];
+    depts.forEach(function (department) {
+    (department.mains || []).forEach(function (m, mi) {
+      function add(item, levelName, si, fi) {
+        var expected = (item.vals || []).map(function (v) { return String(v.exp || '').trim(); }).filter(Boolean), date = null;
+        for (var i = 0; i < expected.length && !date; i++) date = tcDate(expected[i]);
+        if (!date || !item.task) return;
+        events.push({ date: new Date(date.getFullYear(), date.getMonth(), date.getDate()), task: item.task, no: item.no, vals: item.vals, level: levelName, dept: department.name, mi: mi, si: si, fi: fi });
+      }
+      add(m, 'Main', null, null);
+      (m.subs || []).forEach(function (sub, si) { add(sub, 'Sub', si, null); (sub.finals || []).forEach(function (fin, fi) { add(fin, 'Final', si, fi); }); });
+    });
+    });
+    return events.sort(function (a,b) { return a.date-b.date || a.dept.localeCompare(b.dept) || a.mi-b.mi || (a.si||0)-(b.si||0) || (a.fi||0)-(b.fi||0); });
+  }
+  function tkCalendarDateKey(d) { return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+  /* Task Calendar: a month grid of expected completion dates. Each day shows one coloured block per
+     department (with its task count); clicking a day opens a card with that day's tasks. */
+  var TC_COLORS = ['#3b6ef5', '#22a861', '#e5484d', '#6d4ce6', '#0e9bb5', '#f07a1a', '#d6409f', '#4b5bd6', '#12a594', '#c98a06', '#5f9e1f', '#9b4dde'];
+  function tcColor(name) {
+    var list = (S.tasks || []).map(function (d) { return d.name; }), i = list.indexOf(name);
+    if (i < 0) { i = 0; for (var k = 0; k < name.length; k++) i = (i * 31 + name.charCodeAt(k)) >>> 0; }
+    return TC_COLORS[i % TC_COLORS.length];
+  }
+  function renderTaskCalendar(dept) {
+    var events = tkCalendarEvents(dept || S.tasks), now = new Date(), todayKey = tkCalendarDateKey(now);
+    if (!S.tkCalMonth) S.tkCalMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    S.tkCalMonth = new Date(S.tkCalMonth.getFullYear(), S.tkCalMonth.getMonth(), 1);
+    if (!S.tkCalDay) S.tkCalDay = todayKey;
+    var month = S.tkCalMonth, first = new Date(month.getFullYear(), month.getMonth(), 1);
+    var start = new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay());
+    var cellCount = Math.ceil((first.getDay() + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7) * 7;
+    var byDay = {};
+    events.forEach(function (ev) { var k = tkCalendarDateKey(ev.date); (byDay[k] = byDay[k] || []).push(ev); });
+    var groups = function (list) {                              // [{dept, n}] in first-seen order
+      var out = [], at = {};
+      list.forEach(function (ev) { if (!(ev.dept in at)) { at[ev.dept] = out.length; out.push({ dept: ev.dept, n: 0 }); } out[at[ev.dept]].n++; });
+      return out;
+    };
+    var monthCount = 0, monthDepts = {}, monthMax = 0;
+    Object.keys(byDay).forEach(function (k) { var kd = issueDate(k); if (kd && kd.getFullYear() === month.getFullYear() && kd.getMonth() === month.getMonth()) monthMax = Math.max(monthMax, byDay[k].length); });
+    var todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var cells = '';
+    for (var w = 0; w < cellCount; w++) {
+      var day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w), key = tkCalendarDateKey(day);
+      var inMonth = day.getMonth() === month.getMonth(), list = byDay[key] || [], gs = groups(list);
+      if (inMonth) { monthCount += list.length; gs.forEach(function (g) { monthDepts[g.dept] = 1; }); }
+      var hl = S.tkCalHl || '', hasHl = hl && gs.some(function (g) { return g.dept === hl; });
+      if (hasHl) gs.sort(function (x, y) { return (y.dept === hl) - (x.dept === hl); });
+      var named = gs.length <= 3, blocks = '';
+      if (gs.length) {
+        blocks = '<div class="tc-mks' + (named ? '' : ' is-pills') + '">' + gs.map(function (g) {
+          var tip = esc(g.dept + ' · ' + g.n + (g.n === 1 ? ' task' : ' tasks'));
+          return '<span class="tc-mk' + (hl && g.dept !== hl ? ' is-faded' : '') + '" style="--c:' + tcColor(g.dept) + '" title="' + tip + '">' +
+            (named ? '<em>' + esc(g.dept) + '</em>' : '') + '<b>' + g.n + '</b></span>';
+        }).join('') + '</div>' +
+          '<div class="tc-bar">' + gs.map(function (g) { return '<i style="flex:' + g.n + ';--c:' + tcColor(g.dept) + '"></i>'; }).join('') + '</div>';
+      }
+      var heat = list.length && monthMax ? Math.max(1, Math.ceil(list.length / monthMax * 4)) : 0;
+      cells += '<div class="tc-cell' + (inMonth ? '' : ' is-out') + (key === todayKey ? ' is-today' : '') + (day < todayStart ? ' is-past' : '') + (heat ? ' heat-' + heat : '') + (S.tkCalPop && key === S.tkCalDay ? ' is-open' : '') + (list.length ? ' has-ev' : '') + (hl ? (hasHl ? ' is-hl' : ' is-dim') : '') + '"' + (hasHl ? ' style="--c:' + tcColor(hl) + '"' : '') + ' data-tc-open="' + key + '" data-tc-key="' + key + '">' +
+        '<div class="tc-top"><span class="tc-num">' + day.getDate() + '</span>' + (list.length ? '<span class="tc-tot"><b>' + list.length + '</b> ' + (list.length === 1 ? 'task' : 'tasks') + '</span>' : '') + '</div>' + blocks + '</div>';
+    }
+
+    // Day card (popover)
+    var pop = '';
+    if (S.tkCalPop) {
+      var chosen = byDay[S.tkCalDay] || [], gsel = groups(chosen), filterName = S.tkCalDeptFilter || '';
+      var shown = filterName ? chosen.filter(function (ev) { return ev.dept === filterName; }) : chosen;
+      var cd = issueDate(S.tkCalDay);
+      var label = cd ? cd.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+      var tags = (gsel.length > 1 ? '<button type="button" class="tc-tag' + (filterName ? '' : ' is-on') + '" data-tk-cal-filter="">All · ' + chosen.length + '</button>' : '') +
+        gsel.map(function (g) { return '<button type="button" class="tc-tag' + (filterName === g.dept || gsel.length === 1 ? ' is-on' : '') + '" style="--c:' + tcColor(g.dept) + '" data-tk-cal-filter="' + esc(g.dept) + '">' + esc(g.dept) + ' · ' + g.n + '</button>'; }).join('');
+      var rows = shown.map(function (ev) {
+        var payload = [encodeURIComponent(ev.dept), ev.mi, ev.si == null ? '' : ev.si, ev.fi == null ? '' : ev.fi, ev.level].join('|');
+        return '<button type="button" class="tc-task" style="--c:' + tcColor(ev.dept) + '" data-tk-cal-task="' + payload + '" title="Open in Task Breakdown">' +
+          '<span class="tc-code">' + esc(ev.level + ' ' + ev.no) + '</span><span class="tc-name">' + esc(ev.task) + '</span>' +
+          (filterName || gsel.length === 1 ? '' : '<span class="tc-dept">' + esc(ev.dept) + '</span>') + '</button>';
+      }).join('');
+      pop = '<aside class="tc-side"><div class="tc-side-in"><div class="tc-sec tc-day" aria-label="Tasks on ' + esc(label) + '">' +
+        '<div class="tc-pop-h"><div><b>' + chosen.length + (chosen.length === 1 ? ' task due' : ' tasks due') + '</b><span>' + esc(label) + '</span></div>' +
+        '<button type="button" class="tc-x" data-tc-close="1" aria-label="Back to month overview" title="Back to month overview">×</button></div>' +
+        (chosen.length ? '<div class="tc-tags">' + tags + '</div><div class="tc-list">' + rows + '</div>' : '<div class="tc-none">No tasks expected on this day.</div>') +
+        '</div></div></aside>';
+    }
+
+    var monthLabel = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    var weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (n) { return '<div>' + n + '</div>'; }).join('');
+    var monthN = {};
+    events.forEach(function (ev) { if (ev.date.getFullYear() === month.getFullYear() && ev.date.getMonth() === month.getMonth()) monthN[ev.dept] = (monthN[ev.dept] || 0) + 1; });
+    var allDepts = [];
+    events.forEach(function (ev) { if (allDepts.indexOf(ev.dept) < 0) allDepts.push(ev.dept); });
+    var hlName = S.tkCalHl || '';
+    var legend = allDepts.map(function (n) {
+      return '<button type="button" class="tc-dp' + (hlName === n ? ' is-on' : '') + (monthN[n] ? '' : ' is-zero') + '" style="--c:' + tcColor(n) + '" data-tc-hl="' + esc(n) + '" aria-pressed="' + (hlName === n) + '" title="Highlight ' + esc(n) + ' expected dates"><i></i>' + esc(n) + '<b>' + (monthN[n] || 0) + '</b></button>';
+    }).join('') + (hlName ? '<button type="button" class="tc-dp tc-dp-clear" data-tc-hl="">Clear</button>' : '');
+    var side;
+    if (S.tkCalPop && !(byDay[S.tkCalDay] || []).length) {
+      var selD = issueDate(S.tkCalDay), keys = Object.keys(byDay).sort();
+      var nextK = keys.filter(function (k) { return k > S.tkCalDay; })[0], prevK = keys.filter(function (k) { return k < S.tkCalDay; }).pop();
+      var jump = function (k, word) {
+        var jd = issueDate(k), n = byDay[k].length;
+        return '<button type="button" class="tc-jump" data-tc-open="' + k + '"><span>' + word + ' expected date</span><b>' + esc(jd.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })) + ' · ' + n + (n === 1 ? ' task' : ' tasks') + '</b><i>›</i></button>';
+      };
+      var emptyCard = '<div class="tc-sec tc-empty-day"><div class="tc-pop-h"><div><b>No tasks due</b><span>' + esc(selD ? selD.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '') + '</span></div>' +
+        '<button type="button" class="tc-x" data-tc-close="1" aria-label="Back to month overview" title="Back to month overview">×</button></div>' +
+        (nextK ? jump(nextK, 'Next') : '') + (prevK ? jump(prevK, 'Previous') : '') + '</div>';
+      side = tcSide(events, month, now, hlName).replace('<div class="tc-side-in">', '<div class="tc-side-in">' + emptyCard);
+    } else side = S.tkCalPop ? pop : tcSide(events, month, now, hlName);
+    return '<div class="tc">' +
+      '<div class="tc-head"><div class="tc-title"><h3>' + esc(monthLabel) + '</h3><span>' + (hlName ? (monthN[hlName] || 0) + ' ' + esc(hlName) + ' tasks' : monthCount + (monthCount === 1 ? ' task' : ' tasks')) + ' expected this month</span></div>' +
+      (legend ? '<div class="tc-legend" role="group" aria-label="Highlight a department">' + legend + '</div>' : '') +
+      '<div class="tc-nav"><button type="button" data-tk-cal-shift="-1" aria-label="Previous month">‹</button><button type="button" class="tc-today" data-tk-cal-today="1">Today</button><button type="button" data-tk-cal-shift="1" aria-label="Next month">›</button></div></div>' +
+      '<div class="tc-body"><div class="tc-cal"><div class="tc-week">' + weekdays + '</div>' +
+      '<div class="tc-grid">' + cells + '</div></div>' + side + '</div></div>';
+  }
+
+  /* A task counts as done when every measure that has an expected date is ticked / 100%. */
+  function tcDone(ev) {
+    var vs = (ev.vals || []).filter(function (v) { return String(v.exp || '').trim(); });
+    if (!vs.length) vs = ev.vals || [];
+    return vs.length > 0 && vs.every(function (v) { var t = String(v.v || '').trim(); return /^true$/i.test(t) || (numOf(t) !== null && numOf(t) >= 100); });
+  }
+  function tcSide(events, month, now, hl) {
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), DAY = 864e5;
+    var evs = hl ? events.filter(function (e) { return e.dept === hl; }) : events;
+    var inMonth = evs.filter(function (e) { return e.date.getFullYear() === month.getFullYear() && e.date.getMonth() === month.getMonth(); });
+    var doneM = inMonth.filter(tcDone).length;
+    var overdue = evs.filter(function (e) { return e.date < today && !tcDone(e); }).sort(function (a, b) { return a.date - b.date; });
+    var soon = evs.filter(function (e) { var d = (e.date - today) / DAY; return d >= 0 && d < 14; });
+    var pct = inMonth.length ? Math.round(doneM / inMonth.length * 100) : 0;
+    var short = function (d) { return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+    var payload = function (ev) { return [encodeURIComponent(ev.dept), ev.mi, ev.si == null ? '' : ev.si, ev.fi == null ? '' : ev.fi, ev.level].join('|'); };
+    var stat = function (n, label, cls) { return '<div class="tc-st ' + cls + '"><b>' + n + '</b><span>' + label + '</span></div>'; };
+    var html = '<aside class="tc-side"><div class="tc-side-in">' +
+      '<div class="tc-sec"><div class="tc-sec-h">' + esc(month.toLocaleDateString(undefined, { month: 'long' })) + (hl ? ' · ' + esc(hl) : '') + '</div>' +
+      '<div class="tc-stats">' + stat(inMonth.length, 'Expected', 'is-a') + stat(doneM, 'Completed', 'is-ok') + stat(overdue.length, 'Overdue', overdue.length ? 'is-bad' : 'is-a') + '</div>' +
+      '<div class="tc-prog"><i style="width:' + pct + '%"></i></div><div class="tc-prog-l">' + pct + '% of this month\'s expected tasks completed</div></div>';
+    // Overdue
+    html += '<div class="tc-sec"><div class="tc-sec-h">Overdue' + (overdue.length ? '<em class="is-bad">' + overdue.length + '</em>' : '') + '</div>';
+    html += overdue.length ? overdue.slice(0, 6).map(function (ev) {
+      var late = Math.round((today - ev.date) / DAY);
+      return '<button type="button" class="tc-od" style="--c:' + tcColor(ev.dept) + '" data-tk-cal-task="' + payload(ev) + '" title="Open in Task Breakdown">' +
+        '<span class="tc-od-t"><b>' + esc(ev.level + ' ' + ev.no) + '</b> ' + esc(ev.task) + '</span>' +
+        '<span class="tc-od-m">' + esc(ev.dept) + ' · due ' + short(ev.date) + ' · <em>' + late + (late === 1 ? ' day' : ' days') + ' late</em></span></button>';
+    }).join('') + (overdue.length > 6 ? '<div class="tc-side-more">+' + (overdue.length - 6) + ' more overdue</div>' : '') : '<div class="tc-side-empty">Nothing overdue</div>';
+    html += '</div>';
+    // Next 14 days, by day
+    var days = {}, order = [];
+    soon.forEach(function (ev) { var k = tkCalendarDateKey(ev.date); if (!days[k]) { days[k] = { date: ev.date, n: 0, d: {} }; order.push(k); } days[k].n++; days[k].d[ev.dept] = (days[k].d[ev.dept] || 0) + 1; });
+    order.sort();
+    html += '<div class="tc-sec"><div class="tc-sec-h">Next 14 days' + (soon.length ? '<em>' + soon.length + '</em>' : '') + '</div>';
+    html += order.length ? order.slice(0, 7).map(function (k) {
+      var x = days[k], diff = Math.round((x.date - today) / DAY);
+      var when = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : x.date.toLocaleDateString(undefined, { weekday: 'short' });
+      return '<button type="button" class="tc-up" data-tc-open="' + k + '"><span class="tc-up-d"><b>' + x.date.getDate() + '</b>' + esc(x.date.toLocaleDateString(undefined, { month: 'short' })) + '</span>' +
+        '<span class="tc-up-m"><b>' + when + ' · ' + x.n + (x.n === 1 ? ' task' : ' tasks') + '</b><span>' + Object.keys(x.d).map(function (n) { return '<i style="--c:' + tcColor(n) + '">' + esc(n) + ' ' + x.d[n] + '</i>'; }).join('') + '</span></span></button>';
+    }).join('') : '<div class="tc-side-empty">No tasks expected in the next 14 days</div>';
+    html += '</div></div></aside>';
+    return html;
+  }
+  function tcFit() {
+    var grid = $('app').querySelector('.tc-grid');
+    if (!grid) return;
+    var rows = Math.round(grid.children.length / 7), top = grid.getBoundingClientRect().top + window.scrollY;
+    var foot = document.querySelector('.footer'), fh = foot ? foot.offsetHeight + 24 : 40;
+    var h = Math.floor((window.innerHeight - top - fh - 30 - (rows - 1) * 6) / rows);
+    h = Math.max(78, Math.min(150, h));
+    grid.style.gridAutoRows = h + 'px';
+    var over = document.documentElement.scrollHeight - window.innerHeight;
+    if (over > 0 && h > 78) grid.style.gridAutoRows = Math.max(78, h - Math.ceil(over / rows)) + 'px';
+  }
+  window.addEventListener('resize', function () { if (S.tab === 'summary' && S.sumView === 'calendar') tcFit(); });
+  function renderTaskCalendarPage() {
+    $('subtitle').textContent = 'Expected task dates across all departments';
+    $('app').innerHTML = viewSwitch() + '<section class="card tc-page">' + renderTaskCalendar(S.tasks || []) + '</section>';
+    bindViewSwitch();
+    tcFit();
+    var host = $('app');
+    host.onkeydown = function (e) { if (e.key === 'Escape' && S.tkCalPop) { S.tkCalPop = false; renderTaskCalendarPage(); } };
+    host.onclick = function (e) {
+      if (e.target.closest('[data-tc-close]')) { S.tkCalPop = false; renderTaskCalendarPage(); return; }
+      var hlb = e.target.closest('[data-tc-hl]');
+      if (hlb) { var hn = hlb.getAttribute('data-tc-hl'); S.tkCalHl = S.tkCalHl === hn ? '' : hn; S.tkCalPop = false; renderTaskCalendarPage(); return; }
+      var filter = e.target.closest('[data-tk-cal-filter]');
+      if (filter) { S.tkCalDeptFilter = filter.getAttribute('data-tk-cal-filter') || ''; renderTaskCalendarPage(); return; }
+      var shift = e.target.closest('[data-tk-cal-shift]');
+      if (shift) { S.tkCalMonth = new Date(S.tkCalMonth.getFullYear(), S.tkCalMonth.getMonth() + Number(shift.getAttribute('data-tk-cal-shift')), 1); S.tkCalPop = false; renderTaskCalendarPage(); return; }
+      if (e.target.closest('[data-tk-cal-today]')) { var today = new Date(); S.tkCalMonth = new Date(today.getFullYear(), today.getMonth(), 1); S.tkCalDay = tkCalendarDateKey(today); S.tkCalDeptFilter = ''; S.tkCalPop = true; renderTaskCalendarPage(); return; }
+      var task = e.target.closest('[data-tk-cal-task]');
+      if (task) {
+        var parts = task.getAttribute('data-tk-cal-task').split('|'), deptName = decodeURIComponent(parts[0]), mi = Number(parts[1]), si = parts[2] === '' ? null : Number(parts[2]), fi = parts[3] === '' ? null : Number(parts[3]), levelName = parts[4];
+        S.tkCalPop = false;
+        S.tkDept = deptName; S.tkMode = 'list'; S.tkFilter = ''; S.tkOpen = S.tkOpen || {}; S.tkOpen[deptName + '|' + mi] = true; if (si !== null) S.tkOpen[deptName + '|' + mi + '|' + si] = true; S.tkTargetFinal = levelName === 'Final' ? { dept: deptName, key: mi + '-' + si + '-' + fi } : null; S.tab = 'summary'; S.sumView = 'tasks'; render(true);
+        requestAnimationFrame(function () { var selector = levelName === 'Final' ? '[data-tk-final="' + mi + '-' + si + '-' + fi + '"]' : '[data-tk-key]', nodes = $('app').querySelectorAll(selector), target = null; if (levelName === 'Final') target = nodes[0]; else { var wanted = deptName + '|' + mi + (levelName === 'Sub' ? '|' + si : ''); Array.prototype.some.call(nodes, function (r) { if (r.getAttribute('data-tk-key') === wanted) { target = r; return true; } return false; }); } if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.focus({ preventScroll: true }); } });
+        return;
+      }
+      var open = e.target.closest('[data-tc-open]');
+      if (open) {
+        var k = open.getAttribute('data-tc-open'), dp = open.getAttribute('data-tc-dept') || '';
+        if (S.tkCalPop && S.tkCalDay === k && !dp && S.tkCalDeptFilter === '') { S.tkCalPop = false; }
+        else {
+          if (!dp && S.tkCalHl && open.closest('.is-hl')) dp = S.tkCalHl;
+          S.tkCalDay = k; S.tkCalDeptFilter = dp; S.tkCalPop = true;
+          var kd = issueDate(k); if (kd) S.tkCalMonth = new Date(kd.getFullYear(), kd.getMonth(), 1);
+        }
+        renderTaskCalendarPage(); return;
+      }
+    };
+  }
   function renderTasks() {
     var depts = S.tasks;
     $('subtitle').textContent = 'Task breakdown by department · Main, Sub and Final tasks as entered by each department';
@@ -1391,7 +1639,12 @@
         })() +
       '</div>';
 
-    var dw = function (v) { return !S.tkDates ? '' : '<td class="tk-d">' + esc(v.date) + '</td><td class="tk-w">' + esc(v.week) + '</td>'; };
+    var expLink = function (x) {
+      var dt = x ? tcDate(x) : null;
+      if (!dt) return esc(x || '');
+      return '<a href="#" class="tk-cal-link" data-go-cal="' + tkCalendarDateKey(dt) + '" data-go-cal-dept="' + esc(d ? d.name : '') + '" title="Show ' + esc(x) + ' in Task Calendar">' + esc(x) + '</a>';
+    };
+    var dw = function (v) { return !S.tkDates ? '' : '<td class="tk-d tk-de">' + expLink(v.exp) + '</td><td class="tk-d">' + esc(v.date) + '</td><td class="tk-w">' + esc(v.week) + '</td>'; };
     var pctCell = function (v) {
       var n = numOf(v.v);
       return '<td class="tk-v">' + (n === null ? '<span class="tk-na">–</span>' : '<div class="tk-pc">' + zMeter(n) + '<b>' + Math.round(n) + '%</b></div>') + '</td>' + dw(v);
@@ -1417,24 +1670,25 @@
       m.subs.forEach(function (s, si) {
         var sk = mk + '|' + si, sOpen = S.tkOpen[sk] === true, has = s.finals.length;
         rows += '<tr class="tk-sub" data-tk-key="' + esc(sk) + '"' + (has ? ' tabindex="0" aria-expanded="' + sOpen + '"' : '') + '><td><span class="tk-car">' + (has ? (sOpen ? '▾' : '▸') : '') + '</span>Sub Task' + (has ? ' <em>' + has + '</em>' : '') + '</td><td>' + esc(s.no) + '</td><td class="tk-t">' + esc(s.task) + '</td>' + s.vals.map(pctCell).join('') + '</tr>';
-        if (sOpen) s.finals.forEach(function (f) {
-          rows += '<tr class="tk-fin"><td>Final Task</td><td>' + esc(f.no) + '</td><td class="tk-t">' + esc(f.task) + '</td>' + f.vals.map(tickCell).join('') + '</tr>';
+        if (sOpen) s.finals.forEach(function (f, fi) {
+          var finKey = mi + '-' + si + '-' + fi;
+          var linked = S.tkTargetFinal && S.tkTargetFinal.dept === d.name && S.tkTargetFinal.key === finKey;
+          rows += '<tr class="tk-fin' + (linked ? ' tk-link-target' : '') + '" data-tk-final="' + finKey + '" tabindex="-1"><td>Final Task</td><td>' + esc(f.no) + '</td><td class="tk-t">' + esc(f.task) + '</td>' + f.vals.map(tickCell).join('') + '</tr>';
         });
       });
     });
-    // One header row: "Availability %" etc. With dates on, each group is "Availability % | Date | Week No".
+    // One header row: "Availability %" etc. With dates on, each group is "Availability % | Expected | Actual | Week No".
     var table = '<div class="table-wrap tk-wrap"><table class="tk-table' + (S.tkDates ? ' tk-dated' : '') + '"><thead>' +
       '<tr><th>Task Category</th><th>No</th><th class="tk-t">Task</th>' + ['Availability', 'Functionality', 'In use'].map(function (h) {
-        return '<th class="tk-grp tk-vh">' + h + ' %</th>' + (!S.tkDates ? '' : '<th class="tk-dh">Date</th><th class="tk-dh">Week No</th>');
+        return '<th class="tk-grp tk-vh">' + h + ' %</th>' + (!S.tkDates ? '' : '<th class="tk-dh">Expected</th><th class="tk-dh">Actual</th><th class="tk-dh">Week No</th>');
       }).join('') + '</tr></thead><tbody>' +
-      (rows || '<tr><td colspan="12" class="tk-na">No tasks entered yet.</td></tr>') + '</tbody></table></div>';
+      (rows || '<tr><td colspan="15" class="tk-na">No tasks entered yet.</td></tr>') + '</tbody></table></div>';
 
     $('app').innerHTML = viewSwitch() + '<div class="tk' + (S.tkHide ? ' tk-hide' : '') + '">' + side +
       (S.tkMode === 'map' || S.tkMode === 'table' ? '<section class="tk-mapbody"><div id="tm-host"></div></section></div>' :
-      !d.mains.length ? '<section class="card tk-body">' + head + '<div class="card state tk-empty">No tasks entered yet for this department.</div></section></div>' :
       '<section class="card tk-body">' + head +
-      '<div class="tk-tools"><label class="tk-switch"><input type="checkbox" data-tk-dates="1"' + (!S.tkDates ? '' : ' checked') + '> Show Date &amp; Week No</label><span class="tk-gap"></span><button type="button" class="btn" data-tk-all="1"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg> Expand all</button><button type="button" class="btn" data-tk-all="0"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg> Collapse all</button></div>' +
-      table + '</section></div>');
+      '<div class="tk-tools"><label class="tk-switch"><input type="checkbox" data-tk-dates="1"' + (!S.tkDates ? '' : ' checked') + '> Show Date &amp; Week No</label><span class="tk-gap"></span><button type="button" class="btn" data-tk-all="1">Expand all</button><button type="button" class="btn" data-tk-all="0">Collapse all</button></div>' +
+      (!d.mains.length ? '<div class="card state tk-empty">No tasks entered yet for this department.</div>' : table) + '</section></div>');
     bindViewSwitch();
     if (S.tkMode === 'map' || S.tkMode === 'table') renderTaskMap($('tm-host'));
     var box = $('app').querySelector('.tk');
@@ -1444,6 +1698,10 @@
       if (b) { if (e.type === 'keydown') return; S.tkDept = b.getAttribute('data-tk-dept'); S.tkMode = 'list'; renderTasks(); return; }
       if (e.type === 'click' && e.target.closest('[data-tk-map]')) { S.tkMode = 'map'; renderTasks(); return; }
       if (e.type === 'click' && e.target.closest('[data-tk-table]')) { S.tkMode = 'table'; renderTasks(); return; }
+      var calShift=e.target.closest('[data-tk-cal-shift]'); if(calShift){S.tkCalMonth=new Date(S.tkCalMonth.getFullYear(),S.tkCalMonth.getMonth()+Number(calShift.getAttribute('data-tk-cal-shift')),1);renderTasks();return;}
+      if(e.type==='click'&&e.target.closest('[data-tk-cal-today]')){var today=new Date();S.tkCalMonth=new Date(today.getFullYear(),today.getMonth(),1);S.tkCalDay=tkCalendarDateKey(today);renderTasks();return;}
+      var calDay=e.target.closest('[data-tk-cal-day]');if(calDay&&!e.target.closest('[data-tk-cal-task]')){S.tkCalDay=calDay.getAttribute('data-tk-cal-day');renderTasks();return;}
+      var calTask=e.target.closest('[data-tk-cal-task]');if(calTask){var parts=calTask.getAttribute('data-tk-cal-task').split('|'),mi=Number(parts[0]),si=parts[1]===''?null:Number(parts[1]),fi=parts[2]===''?null:Number(parts[2]),levelName=parts[3];S.tkMode='list';S.tkFilter='';S.tkOpen[d.name+'|'+mi]=true;if(si!==null)S.tkOpen[d.name+'|'+mi+'|'+si]=true;S.tkTargetFinal=levelName==='Final'?{dept:d.name,key:mi+'-'+si+'-'+fi}:null;renderTasks();requestAnimationFrame(function(){var sel=levelName==='Final'?'[data-tk-final="'+mi+'-'+si+'-'+fi+'"]':'[data-tk-key]',nodes=$('app').querySelectorAll(sel),target=null;if(levelName==='Final')target=nodes[0];else{var wanted=d.name+'|'+mi+(levelName==='Sub'?'|'+si:'');Array.prototype.some.call(nodes,function(r){if(r.getAttribute('data-tk-key')===wanted){target=r;return true;}return false;});}if(target){target.scrollIntoView({block:'center',behavior:'smooth'});target.focus({preventScroll:true});}});return;}
       var fb = e.target.closest('[data-tk-filter]');
       if (fb) { if (e.type === 'keydown') return; var fv = fb.getAttribute('data-tk-filter'); S.tkFilter = S.tkFilter === fv ? '' : fv; renderTasks(); return; }
       if (e.type === 'click' && e.target.closest('[data-tk-side]')) { S.tkHide = !S.tkHide; renderTasks(); return; }
@@ -1778,7 +2036,17 @@
       var mo = MONTHS.indexOf(m[2].charAt(0).toUpperCase() + m[2].slice(1, 3).toLowerCase());
       if (mo >= 0) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, +m[1]);
     }
-    if ((m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/.exec(s))) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]);
+    if ((m = /^([A-Za-z]{3,})[\s\-\/.]+(\d{1,2}),?[\s\-\/.]+(\d{2,4})$/.exec(s))) {
+      var monthFirst = MONTHS.indexOf(m[1].slice(0, 3).charAt(0).toUpperCase() + m[1].slice(1, 3).toLowerCase());
+      if (monthFirst >= 0) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], monthFirst, +m[2]);
+    }
+    if ((m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/.exec(s))) {
+      var first = +m[1], second = +m[2], year = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+      var day = first, month = second;
+      if (first <= 12 && second > 12) { month = first; day = second; } // e.g. 12/17/2026 is month/day/year
+      var numericDate = new Date(year, month - 1, day);
+      if (numericDate.getFullYear() === year && numericDate.getMonth() === month - 1 && numericDate.getDate() === day) return numericDate;
+    }
     return null;
   }
   var dShort = function (d) { return d ? d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() : '–'; };
@@ -1791,7 +2059,7 @@
     var col = function (n) { return H.indexOf(n); };
     var C = { dept: col('department'), hod: col('hod name'), no: col('no'), rep: col('reported date'), by: col('reported by'), matter: col('matter'),
       pri: col('priority'), asg: col('assigned to'), imoC: col('imo comment'), imoR: col('imo remark'), jira: col('jira ticket'), commit: col('commitment date'),
-      res: col('resolved date'), yaluC: col('yalu comment'), last: col('last update date'), yaluR: col('yalu remark'), status: col('status') };
+      res: col('resolved date'), finalTask: col('final task number'), yaluC: col('yalu comment'), last: col('last update date'), yaluR: col('yalu remark'), status: col('status') };
     var g = function (row, k) { return C[k] < 0 ? '' : String(row[C[k]] === undefined || row[C[k]] === null ? '' : row[C[k]]).trim(); };
     var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     var list = [];
@@ -1803,7 +2071,7 @@
       list.push({
         id: i, dept: g(row, 'dept'), hod: g(row, 'hod'), no: g(row, 'no'), by: g(row, 'by'), matter: matter, asg: g(row, 'asg'),
         pri: g(row, 'pri') || '–', imoC: g(row, 'imoC'), imoR: g(row, 'imoR'), jira: g(row, 'jira'), yaluC: g(row, 'yaluC'), yaluR: g(row, 'yaluR'),
-        lastTxt: g(row, 'last'), last: issueDate(g(row, 'last')), rep: rep, res: res, commit: commit, done: done,
+        lastTxt: g(row, 'last'), last: issueDate(g(row, 'last')), rep: rep, res: res, commit: commit, finalTask: g(row, 'finalTask'), done: done,
         days: rep ? dayDiff(rep, done ? (res || today) : today) : null,          // resolved: days taken · pending: days open
         overdue: !done && !!commit && commit < today
       });
@@ -1898,34 +2166,33 @@
     byDept.forEach(function (d, i) { d.col = PAL[i % PAL.length]; });
     // one bar: where the pending issues sit
     var byOpen = byDept.filter(function (d) { return d.open; }).sort(function (a, b) { return b.open - a.open; });
-    var share = tot.open ? '<div class="il-share"><div class="il-share-h"><b>Where the ' + tot.open + ' pending issues are</b><span>Share of all pending issues by department</span></div>' +
-      '<div class="il-share-bar">' + byOpen.map(function (d) {
+    var share = tot.open ? '<div class="dv-share"><div class="dv-share-h"><b>Pending by department</b><span>' + tot.open + ' pending issues</span></div>' +
+      '<div class="dv-share-bar">' + byOpen.map(function (d) {
         var p = d.open / tot.open * 100;
         return '<i data-il-dept="' + esc(d.name) + '" style="flex:' + d.open + ';--c:' + d.col + '" title="' + esc(d.name) + ': ' + d.open + ' pending (' + Math.round(p) + '%)">' + (p >= 7 ? Math.round(p) + '%' : '') + '</i>';
-      }).join('') + '</div><div class="il-share-k">' + byOpen.map(function (d) {
-        return '<span><i style="background:' + d.col + '"></i>' + esc(d.name) + ' <b>' + d.open + '</b></span>';
+      }).join('') + '</div><div class="dv-share-k">' + byOpen.map(function (d) {
+        return '<button type="button" data-il-dept="' + esc(d.name) + '"><i style="background:' + d.col + '"></i>' + esc(d.name) + '<b>' + d.open + '</b><em>' + Math.round(d.open / tot.open * 100) + '%</em></button>';
       }).join('') + '</div></div>' : '';
+    var num = function (n, cls) { return n ? '<span class="dv-v ' + cls + '">' + n + '</span>' : '<span class="dv-z">0</span>'; };
     var drow = function (d, i, isTotal) {
       var r = d.total ? Math.round(d.done / d.total * 100) : 0;
-      var age = d.oldest === null ? '<span class="il-mute">–</span>' : '<span class="il-agechip ' + ageCls(d.oldest) + '">' + d.oldest + ' days</span>';
-      return '<tr class="' + (isTotal ? 'il-total' : '') + '"' + (isTotal ? '' : ' data-il-dept="' + esc(d.name) + '" tabindex="0" style="--c:' + d.col + '"') + '>' +
-        '<td class="il-ix">' + (isTotal ? '' : i + 1) + '</td>' +
-        '<td><div class="il-dcell">' + (isTotal ? '<span class="il-dtile il-dtile-all">Σ</span>' : '<span class="il-dtile">' + deptIcon(d.name) + '</span>') +
-          '<span class="il-dtxt"><b>' + esc(d.name) + '</b><small>' + (isTotal ? byDept.length + ' departments with issues' : d.hod ? 'HOD · ' + esc(d.hod) : '') + '</small></span></div></td>' +
-        '<td class="il-n il-big">' + d.total + '</td>' +
-        '<td class="il-n"><span class="il-numchip o' + (d.open ? '' : ' z') + '">' + d.open + '</span></td>' +
-        '<td class="il-n"><span class="il-numchip d' + (d.done ? '' : ' z') + '">' + d.done + '</span></td>' +
-        '<td class="il-progc"><div class="il-prog"><div class="il-prog-bar"><i class="il-sp-d" style="width:' + r + '%"></i></div><b class="' + (r >= 75 ? 'g' : r >= 40 ? 'a' : 'r') + '">' + r + '%</b></div></td>' +
-        '<td class="il-n">' + (d.hi ? '<span class="il-pill il-pill-hi">' + d.hi + '</span>' : '<span class="il-mute">0</span>') + '</td>' +
-        '<td class="il-n">' + (d.late ? '<span class="il-pill il-pill-late">' + d.late + '</span>' : '<span class="il-mute">0</span>') + '</td>' +
-        '<td class="il-n">' + age + '</td>' +
-        '<td class="il-go">' + (isTotal ? '' : '<span aria-hidden="true">›</span>') + '</td></tr>';
+      var age = d.oldest === null ? '<span class="dv-z">–</span>' : '<span class="dv-od ' + ageCls(d.oldest) + '">' + d.oldest + 'd</span>';
+      return '<tr class="dv-r' + (isTotal ? ' dv-tot' : '') + '"' + (isTotal ? '' : ' data-il-dept="' + esc(d.name) + '" tabindex="0" style="--c:' + d.col + '"') + '>' +
+        '<td><div class="dv-dept">' + (isTotal ? '<span class="dv-ic dv-ic-all">Σ</span>' : '<span class="dv-ic">' + deptIcon(d.name) + '</span>') +
+          '<span class="dv-nm"><b>' + esc(d.name) + '</b><small>' + (isTotal ? byDept.length + ' departments with issues' : d.hod ? 'HOD · ' + esc(d.hod) : '') + '</small></span></div></td>' +
+        '<td class="dv-n"><span class="dv-v dv-total">' + d.total + '</span></td>' +
+        '<td class="dv-n">' + num(d.open, 'dv-open') + '</td>' +
+        '<td class="dv-n">' + num(d.done, 'dv-done') + '</td>' +
+        '<td class="dv-pc"><div class="dv-prog"><span class="dv-bar"><i class="' + (r >= 75 ? 'g' : r >= 40 ? 'a' : 'r') + '" style="width:' + r + '%"></i></span><b>' + r + '%</b></div></td>' +
+        '<td class="dv-n">' + num(d.hi, 'dv-hi') + '</td>' +
+        '<td class="dv-n">' + age + '</td>' +
+        '<td class="dv-go">' + (isTotal ? '' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>') + '</td></tr>';
     };
-    var quietRow = quiet.length ? '<div class="il-quiet"><span class="il-quiet-l"><i class="il-dot il-dot-d"></i>No issues logged <b>' + quiet.length + '</b></span>' +
-      quiet.map(function (d) { return '<span class="il-qchip">' + esc(d.name) + '</span>'; }).join('') + '</div>' : '';
-    var deptCard = '<section class="card il-card il-depts"><div class="il-h"><div><h3>Department overview</h3><p>' + byDept.length + ' of ' + allDepts.length + ' departments have issues in the log · Executive Summary order · click a row to see its issues</p></div></div>' +
+    var quietRow = quiet.length ? '<div class="dv-quiet"><span class="dv-quiet-l">No issues logged <b>' + quiet.length + '</b></span>' +
+      quiet.map(function (d) { return '<span class="dv-qchip">' + esc(d.name) + '</span>'; }).join('') + '</div>' : '';
+    var deptCard = '<section class="card il-card il-depts dv"><header class="dv-h"><div><h3>Department overview</h3><p>' + byDept.length + ' of ' + allDepts.length + ' departments have issues · click a row to see its issues</p></div></header>' +
       share +
-      '<div class="table-wrap il-ovwrap"><table class="il-ov"><thead><tr><th class="il-ix">#</th><th>Department</th><th class="il-n">Total</th><th class="il-n">Pending</th><th class="il-n">Resolved</th><th>Resolved progress</th><th class="il-n">High priority open</th><th class="il-n">Overdue</th><th class="il-n">Oldest open issue</th><th class="il-go"></th></tr></thead><tbody>' +
+      '<div class="table-wrap dv-wrap"><table class="dv-t"><thead><tr><th>Department</th><th class="dv-n">Total</th><th class="dv-n">Pending</th><th class="dv-n">Resolved</th><th>Resolved progress</th><th class="dv-n">High priority</th><th class="dv-n">Oldest open</th><th class="dv-go"></th></tr></thead><tbody>' +
       byDept.map(function (d, i) { return drow(d, i, false); }).join('') + '</tbody><tfoot>' + drow(tot, 0, true) + '</tfoot></table></div>' +
       quietRow + '</section>';
 
@@ -1989,30 +2256,35 @@
       var bar = function (c, n) { return '<div class="il-agebar">' + c.map(function (v, i) { return v ? '<i class="il-ab' + i + '" style="flex:' + v + '" title="' + B[i][0] + ': ' + v + '"></i>' : ''; }).join('') + '</div>'; };
       var over60 = T[3], dated = tot.open - T[4];
       var avg = (function () { var ds = open.filter(function (x) { return x.days !== null; }); return ds.length ? Math.round(ds.reduce(function (m, x) { return m + x.days; }, 0) / ds.length) : null; })();
-      // donut: overall age mix
-      var Rr = 62, Cc = 2 * Math.PI * Rr, off = 0, nz = T.filter(function (n) { return n; }).length;
-      var arcs = T.map(function (n, i) {
+      // modern layout: KPI tiles + distribution on the left, per-department age mix on the right
+      var oldestAll = open.reduce(function (m, x) { return x.days !== null && x.days > m ? x.days : m; }, 0);
+      var pctOf = function (n) { return tot.open ? Math.round(n / tot.open * 100) : 0; };
+      var key = '<div class="ag2-key">' + B.map(function (b, i) { return '<span class="ag2-c' + i + '"><i></i>' + b[0] + '</span>'; }).join('') + '</div>';
+      var DR = 54, DC = 2 * Math.PI * DR, doff = 0, dnz = T.filter(function (n) { return n; }).length;
+      var darcs = T.map(function (n, i) {
         if (!n) return '';
-        var len = n / tot.open * Cc, g = nz > 1 ? 3 : 0;
-        var c = '<circle class="il-ag-s' + i + '" r="' + Rr + '" cx="80" cy="80" stroke-dasharray="' + Math.max(0, len - g) + ' ' + Cc + '" stroke-dashoffset="' + (-off) + '"><title>' + B[i][0] + ': ' + n + '</title></circle>';
-        off += len; return c;
+        var len = n / tot.open * DC, g = dnz > 1 ? 2.5 : 0;
+        var c = '<circle class="ag2-c' + i + '" r="' + DR + '" cx="70" cy="70" stroke-dasharray="' + Math.max(0.5, len - g) + ' ' + DC + '" stroke-dashoffset="' + (-doff) + '"><title>' + B[i][0] + ': ' + n + ' (' + pctOf(n) + '%)</title></circle>';
+        doff += len; return c;
       }).join('');
-      var donut = '<div class="il-agdn"><svg viewBox="0 0 160 160" role="img" aria-label="Pending issues by age"><circle class="il-ag-bg" r="' + Rr + '" cx="80" cy="80"/><g transform="rotate(-90 80 80)">' + arcs + '</g></svg>' +
-        '<div class="il-agdn-c"><b>' + (avg === null ? '–' : avg) + '</b><span>avg. days open</span></div></div>';
-      var leg = '<div class="il-agleg">' + B.map(function (b, i) {
-        return '<div class="il-agl il-agl' + i + '"><i></i><span>' + b[0] + '</span><b>' + T[i] + '</b><em>' + (tot.open ? Math.round(T[i] / tot.open * 100) : 0) + '%</em></div>';
+      var donut = '<div class="ag2-dn"><svg viewBox="0 0 140 140" role="img" aria-label="Pending issues by age"><circle class="ag2-dn-bg" r="' + DR + '" cx="70" cy="70"/><g transform="rotate(-90 70 70)">' + darcs + '</g></svg>' +
+        '<div class="ag2-dn-c"><b>' + (avg === null ? '–' : avg) + '</b><span>avg. days open</span></div></div>';
+      var dist = '<div class="ag2-dist">' + B.map(function (b, i) {
+        return '<div class="ag2-d ag2-c' + i + (T[i] ? '' : ' is-zero') + '"><i></i><span>' + b[0] + '</span><b>' + T[i] + '</b><em>' + pctOf(T[i]) + '%</em></div>';
       }).join('') + '</div>';
-      // per department: stacked bars, longest first
       var big = Math.max.apply(null, rows.map(function (r) { return r.d.open; }).concat([1]));
-      var bars = rows.slice().sort(function (x, y) { return y.d.open - x.d.open; }).map(function (r) {
-        return '<button type="button" class="il-agrow" data-il-dept="' + esc(r.d.name) + '"><span class="il-agname"><i style="background:' + r.d.col + '"></i>' + esc(r.d.name) + '</span>' +
-          '<span class="il-agtrack"><span class="il-agfill" style="width:' + (r.d.open / big * 100) + '%">' + r.c.map(function (v, i) {
-            return v ? '<i class="il-ag-f' + i + '" style="flex:' + v + '" title="' + B[i][0] + ': ' + v + '">' + (v / big >= 0.06 ? v : '') + '</i>' : '';
-          }).join('') + '</span></span><b class="il-agtot">' + r.d.open + '</b>' +
-          '<span class="il-agold">' + (r.d.oldest === null ? '<span class="il-mute">no dates</span>' : '<span class="il-agechip ' + ageCls(r.d.oldest) + '">oldest ' + r.d.oldest + 'd</span>') + '</span></button>';
+      var list = rows.slice().sort(function (x, y) { return y.d.open - x.d.open || (y.d.oldest || 0) - (x.d.oldest || 0); }).map(function (r) {
+        return '<button type="button" class="ag2-row" data-il-dept="' + esc(r.d.name) + '" title="Show ' + esc(r.d.name) + ' issues">' +
+          '<span class="ag2-n"><i style="background:' + r.d.col + '"></i><span>' + esc(r.d.name) + '</span></span>' +
+          '<span class="ag2-tr"><span class="ag2-fl" style="width:' + Math.max(3, r.d.open / big * 100) + '%">' + r.c.map(function (v, i) {
+            return v ? '<i class="ag2-c' + i + '" style="flex:' + v + '" title="' + B[i][0] + ': ' + v + '"></i>' : '';
+          }).join('') + '</span></span>' +
+          '<b class="ag2-t">' + r.d.open + '</b>' +
+          '<span class="ag2-o">' + (r.d.oldest === null ? '<em>no dates</em>' : '<span class="ag2-od ' + ageCls(r.d.oldest) + '">' + r.d.oldest + 'd</span>') + '</span></button>';
       }).join('');
-      return '<section class="card il-card il-ageA"><div class="il-h"><div><h3>Age analysis</h3><p>How long the ' + tot.open + ' pending issues have been open · days since reported · click a bar to see its issues</p></div></div>' +
-        '<div class="il-agv"><div class="il-agsum">' + donut + leg + '</div><div class="il-agbars">' + bars + '</div></div></section>';
+      return '<section class="card il-card ag2"><header class="ag2-h"><div><h3>Age analysis</h3><p>' + tot.open + ' pending issues · days since reported · click a department to see its issues</p></div>' + key + '</header>' +
+        '<div class="ag2-body"><aside class="ag2-sum">' + donut + dist + '</aside>' +
+        '<div class="ag2-list"><div class="ag2-row ag2-th" aria-hidden="true"><span>Department</span><span>Pending by age</span><span>Open</span><span>Oldest</span></div>' + list + '</div></div></section>';
     })();
 
     $('app').innerHTML = '<section class="il">' + stats + deptCard + ageA + '</section>';
@@ -2124,6 +2396,38 @@
     box.querySelector('.il-x').focus();
   }
 
+  function findFinalTask(deptName, finalNo) {
+    var di = S.model ? S.model.depts.map(norm).indexOf(norm(deptName)) : -1;
+    var d = di >= 0 && S.tasks ? S.tasks[di] : null;
+    if (!d || !finalNo) return null;
+    var want = norm(finalNo), found = null;
+    d.mains.forEach(function (m, mi) {
+      m.subs.forEach(function (s, si) {
+        s.finals.forEach(function (f, fi) {
+          if (!found && norm(f.no) === want) found = { dept: d.name, mi: mi, si: si, fi: fi, key: mi + '-' + si + '-' + fi };
+        });
+      });
+    });
+    return found;
+  }
+
+  function openFinalTask(deptName, finalNo) {
+    var target = findFinalTask(deptName, finalNo);
+    if (!target) return;
+    S.tab = 'summary'; S.sumView = 'tasks'; S.tkDept = target.dept; S.tkMode = 'list'; S.tkFilter = ''; S.tkHide = false;
+    S.tkTargetFinal = { dept: target.dept, key: target.key };
+    S.tkOpen = S.tkOpen || {};
+    S.tkOpen[target.dept + '|' + target.mi] = true;
+    S.tkOpen[target.dept + '|' + target.mi + '|' + target.si] = true;
+    tkSeen(true);
+    render(true);
+    window.scrollTo(0, 0);
+    requestAnimationFrame(function () {
+      var row = $('app').querySelector('[data-tk-final="' + target.key + '"]');
+      if (row) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.focus({ preventScroll: true }); }
+    });
+  }
+
   /* Popup with one department's issues: red line = pending, green line = resolved. */
   function openDeptPopup(name) {
     var xs = S.issues.list.filter(function (x) { return x.dept === name; });
@@ -2133,17 +2437,19 @@
     var rate = Math.round(done / xs.length * 100), hod = xs[0].hod || '';
     var view = 'all';
     var row = function (x, i) {
+      var task = findFinalTask(x.dept, x.finalTask);
       var when = x.done
         ? '<b class="il-green">Resolved ' + dShort(x.res) + '</b>' + (x.days !== null ? '<small>' + x.days + ' days to resolve</small>' : '')
         : (x.days !== null ? '<b class="il-age-t ' + ageCls(x.days) + '">Open ' + x.days + ' days</b>' : '<b class="il-mute">No reported date</b>') +
           (x.commit ? '<small' + (x.overdue ? ' class="il-red"' : '') + '>Commit ' + dShort(x.commit) + '</small>' : '');
-      return '<button type="button" class="il-dpr ' + (x.done ? 'is-done' : 'is-open') + '" data-il-card="' + x.id + '">' +
+      return '<div class="il-dpr ' + (x.done ? 'is-done' : 'is-open') + '" role="group">' +
         '<span class="il-dpr-no" title="Sheet No. ' + esc(x.no || '–') + '">' + (i + 1) + '</span>' +
-        '<span class="il-dpr-m"><span>' + esc(x.matter) + '</span>' + (x.yaluC ? '<small>Vendor: ' + esc(x.yaluC) + '</small>' : '') + '</span>' +
+        '<span class="il-dpr-m"><button type="button" class="il-dpr-issue" data-il-card="' + x.id + '">' + esc(x.matter) + '</button>' + (x.yaluC ? '<small>Vendor: ' + esc(x.yaluC) + '</small>' : '') + '</span>' +
         '<span class="il-dpr-p">' + priTag(x.pri) + '</span>' +
         '<span class="il-dpr-r">' + (x.rep ? dShort(x.rep) : '<span class="il-mute">–</span>') + (x.by ? '<small>' + esc(x.by) + '</small>' : '') + '</span>' +
         '<span class="il-dpr-w">' + when + '</span>' +
-        '<span class="il-dpr-s">' + stTag(x) + '</span></button>';
+        '<span class="il-dpr-s">' + stTag(x) + '</span>' +
+        '<span class="il-dpr-final">' + (task ? '<button type="button" class="il-final-task" data-il-final-task="' + esc(x.finalTask) + '" data-il-final-dept="' + esc(x.dept) + '" aria-label="Open final task ' + esc(x.finalTask) + ' in Task Breakdown">' + esc(x.finalTask) + '</button>' : x.finalTask ? '<span class="il-mute" title="No matching final task in Task Breakdown">' + esc(x.finalTask) + '</span>' : '<span class="il-mute">–</span>') + '</span></div>';
     };
     var box = document.createElement('div');
     box.className = 'il-modal';
@@ -2160,7 +2466,7 @@
             '<button type="button" class="il-tab il-tab-open" data-il-mview="open" aria-pressed="false">Pending<b>' + open.length + '</b></button>' +
             '<button type="button" class="il-tab il-tab-done" data-il-mview="done" aria-pressed="false">Resolved<b>' + done + '</b></button></div>' +
           '<div class="il-legend"><span><i class="il-dot il-dot-o"></i>Pending</span><span><i class="il-dot il-dot-d"></i>Resolved</span></div></div>' +
-        '<div class="il-dl-head"><span>#</span><span>Issue</span><span>Priority</span><span>Reported</span><span>Timeline</span><span>Status</span></div>' +
+         '<div class="il-dl-head"><span>#</span><span>Issue</span><span>Priority</span><span>Reported</span><span>Timeline</span><span>Status</span><span>Final Task</span></div>' +
         '<div class="il-dlist2" id="il-dlist2"></div></section>';
     var fill = function () {
       var list = xs.filter(function (x) { return view === 'all' || (view === 'open' ? !x.done : x.done); }).sort(issueOrder);
@@ -2183,6 +2489,12 @@
         view = v.getAttribute('data-il-mview');
         box.querySelectorAll('[data-il-mview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === v)); });
         fill(); return;
+      }
+      var taskLink = e.target.closest('[data-il-final-task]');
+      if (taskLink) {
+        e.preventDefault(); e.stopPropagation();
+        var taskDept = taskLink.getAttribute('data-il-final-dept'), taskNo = taskLink.getAttribute('data-il-final-task');
+        close(); openFinalTask(taskDept, taskNo); return;
       }
       var c = e.target.closest('[data-il-card]');
       if (c) openIssue(Number(c.getAttribute('data-il-card')));
@@ -2245,7 +2557,7 @@
   }
   function renderKpiLock() {
     $('subtitle').textContent = 'Restricted section · sign in to view';
-    $('app').innerHTML = '<section class="kl"><form class="card kl-card" id="kl-form" autocomplete="off">' +
+    $('app').innerHTML = '<section class="kl"><div class="kl-bg" aria-hidden="true" inert>' + kpiTabHtml() + '</div><form class="card kl-card" id="kl-form" autocomplete="off">' +
       '<span class="kl-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/></svg></span>' +
       '<h2>ERP KPIs</h2><p>This section is restricted. Sign in to continue.</p>' +
       '<label class="kl-f"><span>Username</span><input id="kl-u" name="kl-id" type="text" required autocomplete="off" autocapitalize="off" spellcheck="false" readonly></label>' +
@@ -2273,8 +2585,11 @@
   }
   function renderKpiTab() {
     if (!kpiUnlocked()) { renderKpiLock(); return; }
+    $('app').innerHTML = kpiTabHtml();
+  }
+  function kpiTabHtml() {
     var pend = '<span class="kt-pend"><i></i>Pending</span>';
-    $('app').innerHTML = '<section class="kt">' +
+    return '<section class="kt">' +
       '<div class="kt-head"><div><span class="kt-eye">ERP Division</span><h2>Key Performance Indicators</h2></div>' +
         '<div class="kt-sum"><div><b>5</b><span>KPIs</span></div><div><b>0</b><span>Reporting</span></div><div class="am"><b>5</b><span>Pending</span></div></div></div>' +
       '<div class="kt-grid">' + ERP_KPIS.map(function (k, i) {
@@ -2299,13 +2614,13 @@
     }
     Array.prototype.forEach.call($('tabs').children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === S.tab)); });
     var cur = document.querySelector('#tabs [data-tab="' + S.tab + '"] span');
-    Array.prototype.forEach.call(document.querySelectorAll('#sn-sub [data-sv]'), function (b) { b.setAttribute('aria-pressed', String(S.tab === 'summary' && b.getAttribute('data-sv') === (S.sumView === 'tasks' ? 'tasks' : 'overview'))); });
+    Array.prototype.forEach.call(document.querySelectorAll('#sn-sub [data-sv]'), function (b) { b.setAttribute('aria-pressed', String(S.tab === 'summary' && b.getAttribute('data-sv') === (S.sumView === 'tasks' ? 'tasks' : S.sumView === 'calendar' ? 'calendar' : 'overview'))); });
     if ($('sn-sub')) $('sn-sub').classList.toggle('on', S.tab === 'summary');
-    if (cur && $('page-title')) { $('page-title').textContent = S.tab === 'summary' ? (S.sumView === 'tasks' ? 'Task Breakdown' : 'Executive Summary') : cur.textContent; document.title = cur.textContent + ' · ERP Implementation'; }
+    if (cur && $('page-title')) { $('page-title').textContent = S.tab === 'summary' ? (S.sumView === 'tasks' ? 'Task Breakdown' : S.sumView === 'calendar' ? 'Task Calendar' : 'Executive Summary') : cur.textContent; document.title = cur.textContent + ' · ERP Implementation'; }
     if (S.tab !== 'summary' && $('viewslot')) $('viewslot').innerHTML = '';   // Overview / Task Breakdown only on Executive Summary
     if (S.tab !== 'scope') S.sdBack = null;
     if (S.tab === 'scope' && S.sdBack && $('viewslot')) $('viewslot').innerHTML = '<button type="button" class="btn hd-back" data-sd-back="1" title="Back to Task Breakdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Back to Task Breakdown<small>' + esc(S.sdBack.dept || '') + '</small></button>';
-    if (S.tab === 'summary') { if (S.sumView === 'tasks') renderTasks(); else renderSummary(animate); return; }
+    if (S.tab === 'summary') { if (S.sumView === 'tasks') renderTasks(); else if (S.sumView === 'calendar') renderTaskCalendarPage(); else renderSummary(animate); return; }
     if (S.tab === 'scope') { renderScope(); return; }
     if (S.tab === 'kpis') { renderKpiTab(); return; }
     if (S.tab === 'issues') { renderIssues(); return; }
@@ -2466,6 +2781,16 @@
   var resizeTimer;
   window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { if (S.model) { drawCharts(); drawJourney(false); placePops(); if (S.tab === 'summary' && S.sumView !== 'tasks') drawOverall(); } }, 150); });
   document.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-go-cal]');
+    if (!c || !S.model) return;
+    e.preventDefault(); e.stopPropagation();
+    var k = c.getAttribute('data-go-cal'), kd = issueDate(k), dn = c.getAttribute('data-go-cal-dept') || '';
+    S.tkCalDay = k; S.tkCalPop = true; S.tkCalDeptFilter = dn; S.tkCalHl = '';
+    if (kd) S.tkCalMonth = new Date(kd.getFullYear(), kd.getMonth(), 1);
+    S.tab = 'summary'; S.sumView = 'calendar';
+    render(true);
+  }, true);
+  document.addEventListener('click', function (e) {
     var g = e.target.closest('[data-go-scope]');
     if (!g || !S.model) return;
     e.preventDefault();
@@ -2484,7 +2809,7 @@
     var b = e.target.closest('button[data-sv]');
     if (!b || !S.model) return;
     var v = b.getAttribute('data-sv');
-    if (S.tab === 'summary' && v === (S.sumView === 'tasks' ? 'tasks' : 'overview')) return;
+    if (S.tab === 'summary' && v === (S.sumView === 'tasks' ? 'tasks' : S.sumView === 'calendar' ? 'calendar' : 'overview')) return;
     S.tab = 'summary'; S.sumView = v;
     if (v === 'tasks') tkSeen(true);
     render(true);
@@ -2510,3 +2835,4 @@
     }
   };
 })();
+
