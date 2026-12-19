@@ -91,6 +91,34 @@
     setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 60);    // charts measure their size when visible
   }
 
+  /* Sign-in exit: the welcome screen splits down the middle and the two halves slide apart like doors. */
+  function openDoors(host) {
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still || !host) { host && host.classList.add('lg-out'); setTimeout(function () { route(); }, 520); return; }
+    var shot = null, cv = host.querySelector('canvas');
+    try { if (cv) shot = cv.toDataURL('image/png'); } catch (e) {}
+    var wrap = document.createElement('div');
+    wrap.className = 'lg-doors'; wrap.setAttribute('aria-hidden', 'true');
+    ['l', 'r'].forEach(function (side) {
+      var d = document.createElement('div');
+      d.className = 'lg-door lg-door-' + side;
+      var c = host.cloneNode(true);
+      c.classList.remove('lg-out');
+      Array.prototype.forEach.call(c.querySelectorAll('[id]'), function (el) { el.removeAttribute('id'); });
+      var cc = c.querySelector('canvas');
+      if (cc) {
+        if (shot) { var im = new Image(); im.src = shot; im.className = cc.className; cc.parentNode.replaceChild(im, cc); }
+        else cc.parentNode.removeChild(cc);
+      }
+      d.appendChild(c); wrap.appendChild(d);
+    });
+    wrap.appendChild(Object.assign(document.createElement('i'), { className: 'lg-seam' }));
+    document.body.appendChild(wrap);
+    route();                                           // dashboard is ready behind the doors
+    requestAnimationFrame(function () { requestAnimationFrame(function () { wrap.classList.add('open'); }); });
+    setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 1500);
+  }
+
   /* ---------- login screen ---------- */
   ICONS.sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
   ICONS.moon = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>';
@@ -199,7 +227,7 @@
             '<i class="lg-glare" aria-hidden="true"></i><i class="lg-edge" aria-hidden="true"></i>' +
             '<div class="lg-mark" data-pt-logo>' + logoHtml() + '</div>' +
             '<div class="lg-company" data-pt-company>' + esc(brand.name) + '</div>' +
-            '<h2>Welcome back</h2>' +
+            '<h2>' + (function () { var h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; })() + '</h2>' +
             '<p class="lg-sub">' + (LOGIN_REQUIRED ? 'Sign in to the <b>ERP Implementation</b> dashboard' : 'Open the <b>ERP Implementation</b> dashboard') + '</p>' +
             (LOGIN_REQUIRED ? '' +
             '<label class="lg-field"><span class="lg-fi">' + icon('user') + '</span><input id="pt-user" name="username" autocomplete="username" required placeholder=" " spellcheck="false"><em>Username</em></label>' +
@@ -242,8 +270,7 @@
         e.preventDefault();
         entered = true;
         go_.classList.add('busy'); go_.disabled = true;
-        host.classList.add('lg-out');
-        setTimeout(function () { route(); }, 520);
+        openDoors(host);
       });
       return;
     }
@@ -270,8 +297,7 @@
       var done = function (d) {
         if (!d || !d.token) { fail((d && d.error) || 'Could not sign in.'); pass.select(); return; }
         setAuth({ token: d.token, expires: d.expires }, remember);
-        host.classList.add('lg-out');
-        setTimeout(function () { route(); }, 520);
+        openDoors(host);
       };
       if (window.__MOCK__) { setTimeout(function () { done({ token: 'mock', expires: Date.now() + 36e5 }); }, 500); return; }   // offline test copy only
       fetch(window.ERP.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ user: u, pass: p, remember: remember }) })

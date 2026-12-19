@@ -161,3 +161,17 @@ body.pt-locked { overflow: hidden; }
 
 /* welcome screen (login off): no fields, just the Sign in button */
 .lg-welcome .lg-sub { margin-bottom: 28px; }
+
+/* Sign-in exit: split doors */
+.lg-doors { position: fixed; inset: 0; z-index: 9999; pointer-events: none; overflow: hidden; }
+.lg-door { position: absolute; inset: 0; will-change: transform; transition: transform 1.05s cubic-bezier(.77,0,.18,1) .18s, filter 1.05s ease .18s; }
+.lg-door .lg, .lg-door .lg * { animation: none !important; }
+.lg-door .lg { position: absolute; inset: 0; }
+.lg-door img.lg-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lg-door-l { clip-path: inset(0 50% 0 0); box-shadow: none; }
+.lg-door-r { clip-path: inset(0 0 0 50%); }
+.lg-doors.open .lg-door-l { transform: translateX(-52%); filter: brightness(.75); }
+.lg-doors.open .lg-door-r { transform: translateX(52%); filter: brightness(.75); }
+.lg-seam { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: linear-gradient(180deg, transparent, #60a5fa 20%, #2dd4bf 50%, #60a5fa 80%, transparent); box-shadow: 0 0 18px 4px rgba(96,165,250,.55); opacity: 0; transform: scaleY(0); transition: opacity .18s ease, transform .22s ease; }
+.lg-doors.open .lg-seam { opacity: 1; transform: scaleY(1); animation: lgSeam 1.1s ease .22s forwards; }
+@keyframes lgSeam { 0% { opacity: 1; } 100% { opacity: 0; width: 14vw; margin-left: -7vw; filter: blur(24px); } }

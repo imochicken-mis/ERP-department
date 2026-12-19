@@ -2716,6 +2716,21 @@
     if (S.model) { $('updated').textContent = 'Refresh failed: ' + msg; return; }
     $('app').innerHTML = '<div class="card state"><b>Could not read the sheet</b>' + esc(msg) + '</div>';
   }
+  /* Faster start: the feed request begins while the welcome screen shows, and the last good copy
+     is kept on this device so the dashboard can draw at once while fresh figures load. */
+  var FEED_KEY = 'erp.feedCache', pre = null, preTok = null;
+  function fetchFeed(tok) {
+    return fetch(DATA_URL + '?token=' + encodeURIComponent(tok) + (S.brand ? '' : '&brand=1'), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('Data feed returned HTTP ' + r.status); return r.json(); });
+  }
+  function saveFeed(d) {
+    try {
+      var c = {}; for (var k in d) c[k] = d[k];
+      if (!c.brand && S.brand) c.brand = S.brand;
+      localStorage.setItem(FEED_KEY, JSON.stringify({ t: Date.now(), d: c }));
+    } catch (e) { try { localStorage.removeItem(FEED_KEY); } catch (e2) {} }
+  }
+  function readFeed() { try { var c = JSON.parse(localStorage.getItem(FEED_KEY) || 'null'); return c && c.d ? c : null; } catch (e) { return null; } }
   function load() {
     $('refresh').disabled = true;
     if (window.__MOCK__) { onData(window.__MOCK__); return; }           // offline sample data (optional)
@@ -2726,12 +2741,14 @@
     // Reads the sheet figures from the Apps Script data feed; asks for the name + logo only once.
     // Every request carries the login token from portal.js; the feed answers AUTH when it is missing or expired.
     var tok = window.ERP_AUTH ? window.ERP_AUTH.token() : '';
-    fetch(DATA_URL + '?token=' + encodeURIComponent(tok) + (S.brand ? '' : '&brand=1'), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('Data feed returned HTTP ' + r.status); return r.json(); })
+    var req = (pre && preTok === tok) ? pre : fetchFeed(tok);      // use the request started while the welcome screen was showing
+    pre = null;
+    req
       .then(function (d) {
         if (d && d.error === 'AUTH') { $('refresh').disabled = false; if (window.ERP_AUTH) window.ERP_AUTH.expired(); return; }
         if (d && d.error) throw new Error(d.error);
         onData(d);
+        saveFeed(d);
       })
       .catch(function (e) {
         onError({ message: (e && e.message) || 'Could not reach the data feed' });
@@ -2824,9 +2841,24 @@
   });
   /* Started by portal.js after a successful login (the data feed needs the login token). */
   var started = false;
+  setTimeout(function () {                                  // start the feed request early (portal.js has loaded by now)
+    if (started || pre || window.__MOCK__ || !/^https:\/\/script\.google(usercontent)?\.com\//.test(DATA_URL)) return;
+    preTok = window.ERP_AUTH ? window.ERP_AUTH.token() : '';
+    pre = fetchFeed(preTok); pre.catch(function () {});
+  }, 0);
   window.ERP = {
     url: DATA_URL,
-    start: function () { if (started) return; started = true; setInterval(load, REFRESH_MS); load(); },
+    start: function () {
+      if (started) return; started = true;
+      var c = !window.__MOCK__ && readFeed();
+      if (c && !S.model) {
+        try {
+          onData(c.d);
+          $('updated').textContent = 'Saved copy ' + new Date(c.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · refreshing…';
+        } catch (e) { S.model = null; }
+      }
+      setInterval(load, REFRESH_MS); load();
+    },
     // Latest-week figures for the home and KPI screens (null until the data has loaded).
     summary: function () {
       var m = S.model; if (!m) return null;

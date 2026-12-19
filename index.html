@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <base target="_top">
 <title>ERP Implementation Dashboard</title>
-<link rel="stylesheet" href="style.css?v=calendar-v29">
-<link rel="stylesheet" href="portal.css">
+<link rel="stylesheet" href="style.css?v=calendar-v32">
+<link rel="stylesheet" href="portal.css?v=calendar-v32">
 
 </head>
 <body class="pt-locked">
@@ -66,7 +66,7 @@
 
 <script>(function(){var t=document.createElement("div");t.className="sn-tip";document.body.appendChild(t);var nav=document.getElementById("sidenav");nav.addEventListener("mouseover",function(e){var x=e.target.closest("button[title],button[data-tip]");if(!x||!document.body.classList.contains("nav-mini")||x.id==="sn-fold"){t.classList.remove("on");return;}if(!x.dataset.tip){x.dataset.tip=x.title;}x.removeAttribute("title");var r=x.getBoundingClientRect();t.textContent=x.dataset.tip;t.style.top=(r.top+r.height/2)+"px";t.style.left=(r.right+12)+"px";t.classList.add("on");});nav.addEventListener("mouseleave",function(){t.classList.remove("on");});nav.addEventListener("click",function(){t.classList.remove("on");});})();</script>
 <script>(function(){var b=document.getElementById("sn-fold");function set(m){document.body.classList.toggle("nav-mini",m);b.setAttribute("aria-label",m?"Expand menu":"Collapse menu");b.title=m?"Expand menu":"Collapse menu";}set(localStorage.getItem("erp-nav-mini")==="1");b.addEventListener("click",function(){var m=!document.body.classList.contains("nav-mini");localStorage.setItem("erp-nav-mini",m?"1":"0");set(m);setTimeout(function(){window.dispatchEvent(new Event("resize"));},260);});})();</script>
-<script src="app.js?v=calendar-v29"></script>
-<script src="portal.js"></script>
+<script src="app.js?v=calendar-v32"></script>
+<script src="portal.js?v=calendar-v32"></script>
 </body>
 </html>
