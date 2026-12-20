@@ -885,7 +885,6 @@
         '<div class="x-gauge ' + gaugeZ.cls + '">' + gauge(gaugeV) + '<div class="x-gnum"><span class="x-big">' + pct(gaugeV) + '</span></div></div>' +
         '<div class="x-gmeta"><span class="x-gcap">Overall Progress</span></div>' +
       '</div></div><div class="x-overall-usage">' +
-        (old.length ? '<p class="x-note">' + old.map(function (p) { return p[0]; }).join(', ') + ' not yet updated for ' + esc(wk.label) + '; last figures used.</p>' : '') +
       '</div>' +
       '</section>';
 
