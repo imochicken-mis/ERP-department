@@ -73,8 +73,32 @@
       try { localStorage.setItem(BRAND_KEY, JSON.stringify(brand)); } catch (e) {}
       document.querySelectorAll('[data-pt-logo]').forEach(function (el) { el.innerHTML = logoHtml(); });
       document.querySelectorAll('[data-pt-company]').forEach(function (el) { el.textContent = brand.name; });
+      setFavicon(brand.logo);
     }).catch(function () {});
   }
+  /* Browser-tab icon: the same logo, fitted (not stretched) into a square. */
+  function setFavicon(src) {
+    if (!src) return;
+    var put = function (href) {
+      var l = document.getElementById('fav') || document.createElement('link');
+      l.id = 'fav'; l.rel = 'icon'; l.href = href; if (!l.parentNode) document.head.appendChild(l);
+      var a = document.getElementById('fav-apple') || document.createElement('link');
+      a.id = 'fav-apple'; a.rel = 'apple-touch-icon'; a.href = href; if (!a.parentNode) document.head.appendChild(a);
+    };
+    var img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = function () {
+      try {
+        var N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+        var k = Math.min(N / img.naturalWidth, N / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+        c.getContext('2d').drawImage(img, (N - w) / 2, (N - h) / 2, w, h);
+        put(c.toDataURL('image/png'));
+      } catch (e) { put(src); }
+    };
+    img.onerror = function () { put(src); };
+    img.src = src;
+  }
+  setFavicon(brand.logo);
   function logoHtml() { return brand.logo ? '<img src="' + esc(brand.logo) + '" alt="' + esc(brand.name) + ' logo">' : '<span class="pt-logo-txt">Imo</span>'; }
 
   /* ---------- routing: login screen until signed in, then the dashboard ---------- */
@@ -91,17 +115,16 @@
     setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 60);    // charts measure their size when visible
   }
 
-  /* Sign-in exit: the welcome screen splits down the middle and the two halves slide apart like doors. */
+  /* Sign-in exit: the welcome card lifts and fades, the background dissolves, the dashboard fades in underneath. */
   function openDoors(host) {
     var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (still || !host) { host && host.classList.add('lg-out'); setTimeout(function () { route(); }, 520); return; }
     var shot = null, cv = host.querySelector('canvas');
     try { if (cv) shot = cv.toDataURL('image/png'); } catch (e) {}
     var wrap = document.createElement('div');
-    wrap.className = 'lg-doors'; wrap.setAttribute('aria-hidden', 'true');
-    ['l', 'r'].forEach(function (side) {
-      var d = document.createElement('div');
-      d.className = 'lg-door lg-door-' + side;
+    wrap.className = 'lg-exit'; wrap.setAttribute('aria-hidden', 'true');
+    [0].forEach(function () {
+      var d = wrap;
       var c = host.cloneNode(true);
       c.classList.remove('lg-out');
       Array.prototype.forEach.call(c.querySelectorAll('[id]'), function (el) { el.removeAttribute('id'); });
@@ -110,14 +133,24 @@
         if (shot) { var im = new Image(); im.src = shot; im.className = cc.className; cc.parentNode.replaceChild(im, cc); }
         else cc.parentNode.removeChild(cc);
       }
-      d.appendChild(c); wrap.appendChild(d);
+      d.appendChild(c);
     });
-    wrap.appendChild(Object.assign(document.createElement('i'), { className: 'lg-seam' }));
     document.body.appendChild(wrap);
-    route();                                           // dashboard is ready behind the doors
-    requestAnimationFrame(function () { requestAnimationFrame(function () { wrap.classList.add('open'); }); });
-    setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 1500);
+    route();                                           // dashboard is ready underneath
+    dash.classList.remove('dash-in'); void dash.offsetWidth; dash.classList.add('dash-in');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { wrap.classList.add('go'); }); });
+    setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); dash.classList.remove('dash-in'); }, 1200);
   }
+
+  /* HUD clock on the welcome screen */
+  (function tick() {
+    var el = document.querySelector('[data-lg-clock]');
+    if (el) {
+      var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
+      el.textContent = d.getDate() + ' ' + ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][d.getMonth()] + ' ' + d.getFullYear() + ' · ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+    setTimeout(tick, 1000);
+  })();
 
   /* ---------- login screen ---------- */
   ICONS.sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
@@ -126,6 +159,31 @@
 
   /* Background: a landscape of data points (rolling hills).
      Moving the mouse shifts the view; moving or clicking sends a ripple through the hills. */
+  function snapHtml() {
+    var v; try { v = JSON.parse(localStorage.getItem('erp.snap') || 'null'); } catch (e) { v = null; }
+    if (!v || v.o == null) return '';
+    var o = Math.round(v.o), C = 2 * Math.PI * 26, zc = o >= 90 ? '#10b981' : o >= 50 ? '#f59e0b' : '#ef4444';
+    var tm = new Date(v.t), when = tm.toDateString() === new Date().toDateString() ? tm.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : tm.getDate() + ' ' + tm.toLocaleString('en', { month: 'short' });
+    var tile = function (n, label, cls) { return n == null ? '' : '<div class="lg-st ' + (cls || '') + '"><b data-lg-count="' + n + '">0</b><span>' + label + '</span></div>'; };
+    return '<div class="lg-snap">' +
+      '<div class="lg-ring" style="--zc:' + zc + '"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" class="lg-rt"/><circle cx="32" cy="32" r="26" class="lg-rf" style="stroke-dasharray:' + C.toFixed(1) + ';stroke-dashoffset:' + C.toFixed(1) + '" data-lg-ring="' + (C * (1 - o / 100)).toFixed(1) + '"/></svg><div><b data-lg-count="' + o + '" data-lg-pct="1">0</b><span>Overall</span></div></div>' +
+      '<div class="lg-sts">' + tile(v.d, 'Departments') + tile(v.i, 'Open issues', 'is-i') + tile(v.n + (v.od || 0), 'Due · 7 days', (v.od ? 'is-od' : 'is-up')) + '</div>' +
+      '<div class="lg-snap-f"><i></i>Snapshot' + (v.w ? ' · ' + esc(v.w) : '') + ' · updated ' + esc(when) + '</div></div>';
+  }
+  function animateSnap(root) {
+    var els = root.querySelectorAll('[data-lg-count]'), t0 = performance.now(), D = 1100;
+    var ring = root.querySelector('[data-lg-ring]');
+    if (ring) requestAnimationFrame(function () { requestAnimationFrame(function () { ring.style.strokeDashoffset = ring.getAttribute('data-lg-ring'); }); });
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      Array.prototype.forEach.call(els, function (el) { el.textContent = Math.round(+el.getAttribute('data-lg-count') * e) + (el.getAttribute('data-lg-pct') ? '%' : ''); });
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+    setTimeout(function () {   // make sure the final figures show even if animation frames are paused
+      Array.prototype.forEach.call(els, function (el) { el.textContent = el.getAttribute('data-lg-count') + (el.getAttribute('data-lg-pct') ? '%' : ''); });
+      if (ring) ring.style.strokeDashoffset = ring.getAttribute('data-lg-ring');
+    }, D + 300);
+  }
   function startScene(cv, host) {
     var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = 1;
     var COLS = 64, ROWS = 34, X0 = -7, X1 = 7, Z0 = 1.6, Z1 = 15;
@@ -218,8 +276,13 @@
         '<div class="lg-sky" aria-hidden="true"><i class="lg-glow g1"></i><i class="lg-glow g2"></i><i class="lg-stars"></i></div>' +
         '<canvas class="lg-scene" aria-hidden="true"></canvas>' +
         '<div class="lg-fog" aria-hidden="true"></div>' +
+        '<div class="lg-hud" aria-hidden="true">' +
+          '<i class="lg-c tl"></i><i class="lg-c tr"></i><i class="lg-c bl"></i><i class="lg-c br"></i>' +
+          '<span class="lg-tag lg-tag-l"><i class="lg-live"></i>System online · Data link secure</span>' +
+          '<span class="lg-tag lg-tag-r" data-lg-clock></span>' +
+        '</div>' +
         '<header class="lg-top">' +
-          '<div class="lg-title">ERP <span>Department</span></div>' +
+          '<div class="lg-title">ERP <span>Department</span><small class="lg-tagline">Driving a seamless, on-time ERP implementation across every department</small></div>' +
           '<button type="button" class="lg-theme" id="lg-theme" aria-label="Switch theme"><span class="lg-knob">' + icon(isDark() ? 'moon' : 'sun') + '</span></button>' +
         '</header>' +
         '<div class="lg-center">' +

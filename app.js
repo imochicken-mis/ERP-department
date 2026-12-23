@@ -7,7 +7,7 @@
   /* ▲▲▲ ------------------------------------------------------------------- ▲▲▲ */
 
   var REFRESH_MS = 5 * 60 * 1000;          // the page re-reads the sheet every 5 minutes
-  var S = { tab: 'summary', model: null, sel: 0, picked: false, sort: 'no', q: '', view: 'cards' };
+  var S = { tkHide: true, tab: 'summary', model: null, sel: 0, picked: false, sort: 'no', q: '', view: 'cards' };
   try { S.tkDates = localStorage.getItem('erp.tkDates') === '1'; } catch (err) {}      // remembered Show Date & Week No choice
 
   /* Which column feeds which figure. Matched on the header text, so column order can change. */
@@ -351,8 +351,8 @@
       series: [{ name: 'Availability', key: 'avail', color: 'var(--s1)' }, { name: 'Functionality', key: 'func', color: 'var(--s2)' }, { name: 'In use', key: 'inUse', color: 'var(--s3)' }] },
     { id: 'c-rep', title: 'Reports completed', sub: 'Share of expected reports that are done', unit: '%', max: 100,
       series: [{ name: 'Reports done %', key: 'rPct', color: 'var(--s1)' }] },
-    { id: 'c-iss', title: 'Issues', sub: 'Issues raised against issues resolved', unit: '',
-      series: [{ name: 'Raised', key: 'iAll', color: 'var(--s1)' }, { name: 'Resolved', key: 'iDone', color: 'var(--s2)' }] }
+    { id: 'c-iss', title: 'Issues', sub: 'Issues raised against issues resolved · Master Issue Log', unit: '',
+      series: [{ name: 'Raised', key: 'mAll', color: 'var(--s1)' }, { name: 'Resolved', key: 'mDone', color: 'var(--s2)' }] }
   ];
 
   function renderChartShells() {
@@ -464,7 +464,14 @@
       tip.innerHTML = '<div class="tw">' + esc(weeks[i].label) + '</div>' + (weeks[i].date ? '<div class="tp">' + esc(weekRange(weeks[i].date)) + '</div>' : '') +
         series.map(function (s) {
           return '<div class="tr"><span><i style="background:' + s.color + '"></i>' + s.name + '</span><b>' + (isNum(s.vals[i]) ? fmt(s.vals[i]) + cfg.unit : 'not updated') + '</b></div>';
-        }).join('');
+        }).join('') + (function () {
+          if (series.length !== 1 || !isNum(series[0].vals[i])) return '';
+          for (var k = i - 1; k >= 0; k--) if (isNum(series[0].vals[k])) {
+            var d = Math.round(series[0].vals[i]) - Math.round(series[0].vals[k]);
+            return '<div class="tdl ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + '">' + (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '● ') + Math.abs(d) + cfg.unit + ' <span>vs ' + esc(weeks[k].label) + '</span></div>';
+          }
+          return '';
+        })();
       tip.style.display = 'block';
       var hostW = host.clientWidth, left = x(i) * hostW / W + 14;      // layout pixels, so the page zoom does not shift the tooltip
       if (left + tip.offsetWidth > hostW) left = x(i) * hostW / W - tip.offsetWidth - 14;
@@ -585,6 +592,29 @@
     if (!isNum(overall)) overall = mean.length ? mean.reduce(function (a, b) { return a + b; }, 0) / mean.length : null;
     return { avail: vals[0], func: vals[1], inUse: vals[2], overall: overall };
   }
+  /* Master Issue Log counted up to a week's date: raised = reported on or before it, resolved = resolved on or before it.
+     Issues with no reported / resolved date count from the latest week only. */
+  function masterWeekCounts(w, name) {
+    var m = S.model;
+    if (!S.issues || !m || !m.weeks[w]) return { all: null, done: null };
+    var d = issueDate(m.weeks[w].date), cut = d ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59) : null;
+    var latest = w === m.latest || !cut;
+    var xs = name ? S.issues.list.filter(function (x) { return norm(x.dept) === norm(name); }) : S.issues.list;
+    var all = 0, done = 0, unknown = false;
+    xs.forEach(function (x) {
+      if (x.rep ? (cut ? x.rep <= cut : true) : latest) all++;
+      if (!x.done) return;
+      if (x.res) { if (!cut || x.res <= cut) done++; }
+      else if (latest) done++;
+      else unknown = true;                                    // resolved, but no resolved date: cannot place it in an earlier week
+    });
+    return { all: all, done: unknown ? null : done };
+  }
+  function addMasterIssueSeries() {
+    var m = S.model; if (!m) return;
+    m.T.mAll = m.weeks.map(function (_, w) { return S.issues && m.weekHasData[w] ? masterWeekCounts(w).all : null; });
+    m.T.mDone = m.weeks.map(function (_, w) { return S.issues && m.weekHasData[w] ? masterWeekCounts(w).done : null; });
+  }
   function masterDeptIssues(name) {
     if (!S.issues) return { all: null, resolved: null, open: null };
     var xs = S.issues.list.filter(function (x) { return norm(x.dept) === norm(name); });
@@ -654,7 +684,7 @@
       var g = function (key) { return m.M[key][w][i]; };
       var pair = function (a, b) { return isNum(g(b)) ? fmt(isNum(g(a)) ? g(a) : 0) + ' / ' + fmt(g(b)) : '–'; };
       return '<tr' + (w === sel ? ' class="now"' : '') + '><td>' + esc(wk.label) + (wk.date ? '<span>' + esc(niceDate(wk.date)) + '</span>' : '') + '</td><td>' + pct(g('baPct')) + '</td><td>' +
-        pct(g('avail')) + '</td><td>' + pct(g('func')) + '</td><td>' + pct(g('inUse')) + '</td><td>' + pair('rDone', 'rExp') + '</td><td>' + pair('iDone', 'iAll') + '</td></tr>';
+        pct(g('avail')) + '</td><td>' + pct(g('func')) + '</td><td>' + pct(g('inUse')) + '</td><td>' + pair('rDone', 'rExp') + '</td><td>' + (function () { var c = masterWeekCounts(w, name); return isNum(c.all) ? (isNum(c.done) ? fmt(c.done) : '–') + ' / ' + fmt(c.all) : '–'; })() + '</td></tr>';
     }).join('');
 
     $('modal').innerHTML = '<div class="m-box card" role="dialog" aria-modal="true" aria-label="' + esc(name) + '">' +
@@ -804,7 +834,13 @@
     OVERALL.sel = at(S.model.T.overall, S.model.latest).w;
     OVERALL.fc = forecast();
     var eta = $('eta');
-    if (eta) eta.innerHTML = OVERALL.fc.html;
+    if (eta) {
+      var up = OVERALL.fc.b > 0 || /Completed/.test(OVERALL.fc.html), wait = /after 3 weeks/.test(OVERALL.fc.html);
+      var ic = up ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>'
+                  : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h15M14 8l4 4-4 4"/></svg>';
+      eta.className = 'x-eta ' + (up ? 'is-up' : wait ? 'is-wait' : 'is-flat');
+      eta.innerHTML = '<span class="eta-ic">' + ic + '</span><span class="eta-tx">' + OVERALL.fc.html.replace(/🏁 /g, '') + '</span>';
+    }
     drawChart(OVERALL);
   }
 
@@ -1009,7 +1045,7 @@
       var b = e.target.closest('button[data-v]');
       if (!b || b.getAttribute('data-v') === (S.sumView || 'overview')) return;
       S.sumView = b.getAttribute('data-v');
-      if (S.sumView === 'tasks') tkSeen(true);
+      if (S.sumView === 'tasks') { tkSeen(true); S.tkHide = true; }
       render(false);
     });
   }
@@ -1278,9 +1314,9 @@
     var cell = function (c, key, tip) {
       if (!c.n) return '<td class="tt-c tt-none">–</td>';
       var r = c.p === null ? null : Math.round(c.p), z = level(c.p);
-      return '<td class="tt-c tt-k-' + key + '" title="' + esc((c.n + ' task' + (c.n === 1 ? '' : 's')) + (tip ? ' · ' + tip : '')) + '"><div class="tt-cell"><span class="tt-n">' + c.n + '</span>' +
-        '<span class="tt-bar"><s style="width:' + (r === null ? 0 : Math.max(2, r)) + '%"></s></span><em>' + pct(r) + '</em></div></td>';
+      return '<td class="tt-c tt-k-' + key + (z ? ' ' + z.cls : '') + '" title="' + esc(c.n + ' task' + (c.n === 1 ? '' : 's')) + '"><div class="tt-cell"><span class="tt-n"><b>' + c.n + '</b></span></div></td>';
     };
+    var ttBar = function (v) { var z = level(v); return v === null ? '' : '<span class="tt-ob ' + (z ? z.cls : '') + '"><s style="width:' + Math.max(2, Math.round(v)) + '%"></s></span>'; };
     var pill = function (v, tip) { var z = level(v); return v === null ? '<span class="tk-na">–</span>' : '<span class="tt-pill ' + (z ? z.cls : '') + '" tabindex="0" data-tt="' + esc(tip || '') + '">' + Math.round(v) + '%</span>'; };
     var r0 = function (v) { return v === null ? '–' : Math.round(v) + '%'; };
     var afu = function (a, fv, u) { return 'Availability ' + r0(a) + '  ·  Functionality ' + r0(fv) + '  ·  In use ' + r0(u); };
@@ -1293,21 +1329,21 @@
     var rows = depts.map(function (d, di) {
       var s = stats[di], z = level(s.all);
       return '<tr data-tk-dept="' + esc(d.name) + '" tabindex="0" title="Open ' + esc(d.name) + '">' +
-        '<td class="tt-no">' + (di + 1) + '</td><td class="tt-name">' + esc(d.name) + '</td>' +
+        '<td class="tt-no">' + (di + 1) + '</td><td class="tt-name"><span class="tt-dn"><span class="tt-ic">' + deptIcon(d.name) + '</span><b>' + esc(d.name) + '</b>' + (d.hod ? '<small>' + esc(d.hod) + '</small>' : '') + '</span></td>' +
         cell(s.main, 'main', 'average A / F / U') +
         cell(s.sub, 'sub', 'average A / F / U') +
         cell(s.fin, 'fin', s.fin.n ? s.fin.on + ' of ' + s.fin.of + ' A / F / U ticks done' : '') +
-        '<td class="tt-all" title="">' + pill(s.all, 'Overall ' + r0(s.all) + '\n' + afu(numOf(d.a), numOf(d.f), numOf(d.u)) + '\n' + NOTE) + '</td></tr>';
+        '<td class="tt-all" title="">' + ttBar(s.all) + pill(s.all, 'Overall ' + r0(s.all) + '\n' + afu(numOf(d.a), numOf(d.f), numOf(d.u)) + '\n' + NOTE) + '</td></tr>';
     }).join('');
     var T = { main: tot('main'), sub: tot('sub'), fin: tot('fin') };
     var allAvg = avg(stats.map(function (s) { return s.all; }));
 
     host.innerHTML = '<div class="card dm tm tt">' +
-      '<div class="dm-bar"><div class="tm-left"><span class="dm-hint">Number of tasks and progress at each level · Final = A / F / U ticks done · click a department to open it</span></div></div>' +
-      '<div class="table-wrap tt-wrap"><table class="tt-table"><thead><tr><th class="tt-no">No</th><th class="tt-name">Department</th><th class="tt-h tt-k-main"><i></i>Main Tasks</th><th class="tt-h tt-k-sub"><i></i>Sub Tasks</th><th class="tt-h tt-k-fin"><i></i>Final Tasks</th><th class="tt-all">Overall</th></tr></thead><tbody>' +
+      '<div class="dm-bar"><div class="tm-left"><span class="dm-hint"><b>All departments</b> · number of tasks per level · click a row to open</span></div></div>' +
+      '<div class="table-wrap tt-wrap"><table class="tt-table"><thead><tr><th class="tt-no">No</th><th class="tt-name">Department</th><th class="tt-h tt-k-main">Main Tasks</th><th class="tt-h tt-k-sub">Sub Tasks</th><th class="tt-h tt-k-fin">Final Tasks</th><th class="tt-all">Overall</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="6" class="tk-na">No tasks entered yet.</td></tr>') + '</tbody>' +
       '<tfoot><tr><td></td><td class="tt-name">All departments</td>' + cell(T.main, 'main') + cell(T.sub, 'sub') + cell(T.fin, 'fin') +
-      '<td class="tt-all">' + pill(allAvg, 'Overall ' + r0(allAvg) + ' (average of all departments)\n' + afu(avg(depts.map(function (d) { return numOf(d.a); })), avg(depts.map(function (d) { return numOf(d.f); })), avg(depts.map(function (d) { return numOf(d.u); }))) + '\n' + NOTE) + '</td></tr></tfoot></table></div></div>';
+      '<td class="tt-all">' + ttBar(allAvg) + pill(allAvg, 'Overall ' + r0(allAvg) + ' (average of all departments)\n' + afu(avg(depts.map(function (d) { return numOf(d.a); })), avg(depts.map(function (d) { return numOf(d.f); })), avg(depts.map(function (d) { return numOf(d.u); }))) + '\n' + NOTE) + '</td></tr></tfoot></table></div></div>';
 
     var open = function (e) {
       if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
@@ -1351,6 +1387,8 @@
     });
     return events.sort(function (a,b) { return a.date-b.date || a.dept.localeCompare(b.dept) || a.mi-b.mi || (a.si||0)-(b.si||0) || (a.fi||0)-(b.fi||0); });
   }
+  function tcDeptKey(n) { return String(n || '').toLowerCase().replace(/\b(department|dept)\b/g, '').replace(/[^a-z]/g, ''); }
+  function tcPad(n) { return (n < 10 ? '0' + n : String(n)); }
   function tkCalendarDateKey(d) { return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
   /* Task Calendar: a month grid of expected completion dates. Each day shows one coloured block per
      department (with its task count); clicking a day opens a card with that day's tasks. */
@@ -1370,6 +1408,11 @@
     var cellCount = Math.ceil((first.getDay() + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7) * 7;
     var byDay = {};
     events.forEach(function (ev) { var k = tkCalendarDateKey(ev.date); (byDay[k] = byDay[k] || []).push(ev); });
+    // issues with a commitment date (Master Issue Log)
+    var issEv = (S.issues ? S.issues.list : []).filter(function (x) { return x.commit; });
+    var issByDay = {}, nowD = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    issEv.forEach(function (x) { var k = tkCalendarDateKey(x.commit); (issByDay[k] = issByDay[k] || []).push(x); });
+    var issCount = 0;
     var groups = function (list) {                              // [{dept, n}] in first-seen order
       var out = [], at = {};
       list.forEach(function (ev) { if (!(ev.dept in at)) { at[ev.dept] = out.length; out.push({ dept: ev.dept, n: 0 }); } out[at[ev.dept]].n++; });
@@ -1383,20 +1426,25 @@
       var day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w), key = tkCalendarDateKey(day);
       var inMonth = day.getMonth() === month.getMonth(), list = byDay[key] || [], gs = groups(list);
       if (inMonth) { monthCount += list.length; gs.forEach(function (g) { monthDepts[g.dept] = 1; }); }
-      var hl = S.tkCalHl || '', hasHl = hl && gs.some(function (g) { return g.dept === hl; });
+      var ilist = issByDay[key] || [], hlI = S.tkCalHl || '';
+      if (inMonth) issCount += ilist.length;
+      var iOpen = ilist.filter(function (x) { return !x.done; }).length, iLate = ilist.filter(function (x) { return !x.done && x.commit < nowD; }).length;
+      var ichip = ilist.length ? '<div class="tc-ro tc-ro-i' + (iLate ? ' is-late' : !iOpen ? ' is-done' : '') + (hlI && !ilist.some(function (x) { return tcDeptKey(x.dept) === tcDeptKey(hlI); }) ? ' is-faded' : '') + '" title="' + ilist.length + (ilist.length === 1 ? ' issue' : ' issues') + ' committed for this day · ' + (ilist.length - iOpen) + ' resolved' + (iLate ? ' · ' + iLate + ' overdue' : '') + '">' +
+        '<span class="tc-ro-n">' + tcPad(ilist.length) + '</span><span class="tc-ro-l">' + (ilist.length === 1 ? 'Issue' : 'Issues') + (iLate ? '<i class="tc-ro-late">' + iLate + ' late</i>' : '') + '</span>' +
+        '<span class="tc-ro-bar"><i style="width:' + Math.round((ilist.length - iOpen) / ilist.length * 100) + '%"></i></span></div>' : '';
+      var hl = S.tkCalHl || '', hlT = hl && gs.some(function (g) { return tcDeptKey(g.dept) === tcDeptKey(hl); }), hlIs = hl && ilist.some(function (x) { return tcDeptKey(x.dept) === tcDeptKey(hl); }), hasHl = hlT || hlIs;
       if (hasHl) gs.sort(function (x, y) { return (y.dept === hl) - (x.dept === hl); });
-      var named = gs.length <= 3, blocks = '';
+      var blocks = '';
       if (gs.length) {
-        blocks = '<div class="tc-mks' + (named ? '' : ' is-pills') + '">' + gs.map(function (g) {
-          var tip = esc(g.dept + ' · ' + g.n + (g.n === 1 ? ' task' : ' tasks'));
-          return '<span class="tc-mk' + (hl && g.dept !== hl ? ' is-faded' : '') + '" style="--c:' + tcColor(g.dept) + '" title="' + tip + '">' +
-            (named ? '<em>' + esc(g.dept) + '</em>' : '') + '<b>' + g.n + '</b></span>';
-        }).join('') + '</div>' +
-          '<div class="tc-bar">' + gs.map(function (g) { return '<i style="flex:' + g.n + ';--c:' + tcColor(g.dept) + '"></i>'; }).join('') + '</div>';
+        var tDone = list.filter(tcDone).length, tLate = day < todayStart ? list.length - tDone : 0;
+        var tTip = gs.map(function (g) { return g.dept + ' · ' + g.n; }).join('\n') + (tDone ? '\n' + tDone + ' completed' : '') + (tLate ? '\n' + tLate + ' overdue' : '');
+        blocks = '<div class="tc-ro tc-ro-t' + (tDone === list.length ? ' is-done' : tLate ? ' is-late' : '') + (hl && !hlT ? ' is-faded' : '') + '" title="' + esc(tTip) + '">' +
+          '<span class="tc-ro-n">' + tcPad(list.length) + '</span><span class="tc-ro-l">' + (list.length === 1 ? 'Task' : 'Tasks') + (tLate ? '<i class="tc-ro-late">' + tLate + ' late</i>' : '') + '</span>' +
+          '<span class="tc-ro-bar"><i style="width:' + Math.round(tDone / list.length * 100) + '%"></i></span></div>';
       }
       var heat = list.length && monthMax ? Math.max(1, Math.ceil(list.length / monthMax * 4)) : 0;
-      cells += '<div class="tc-cell' + (inMonth ? '' : ' is-out') + (key === todayKey ? ' is-today' : '') + (day < todayStart ? ' is-past' : '') + (heat ? ' heat-' + heat : '') + (S.tkCalPop && key === S.tkCalDay ? ' is-open' : '') + (list.length ? ' has-ev' : '') + (hl ? (hasHl ? ' is-hl' : ' is-dim') : '') + '"' + (hasHl ? ' style="--c:' + tcColor(hl) + '"' : '') + ' data-tc-open="' + key + '" data-tc-key="' + key + '">' +
-        '<div class="tc-top"><span class="tc-num">' + day.getDate() + '</span>' + (list.length ? '<span class="tc-tot"><b>' + list.length + '</b> ' + (list.length === 1 ? 'task' : 'tasks') + '</span>' : '') + '</div>' + blocks + '</div>';
+      cells += '<div class="tc-cell' + (inMonth ? '' : ' is-out') + (key === todayKey ? ' is-today' : '') + (day < todayStart ? ' is-past' : '') + (heat ? ' heat-' + heat : '') + (S.tkCalPop && key === S.tkCalDay ? ' is-open' : '') + (list.length || ilist.length ? ' has-ev' : '') + (list.length ? ' has-t' : '') + (ilist.length ? ' has-i' : '') + (hl ? (hasHl ? ' is-hl' : ' is-dim') : '') + '"' + (hasHl ? ' style="--c:' + tcColor(hl) + '"' : '') + ' data-tc-open="' + key + '" data-tc-key="' + key + '">' +
+        '<div class="tc-top"><span class="tc-num">' + day.getDate() + '</span></div>' + (blocks || ichip ? '<div class="tc-cts">' + blocks + ichip + '</div>' : '') + '</div>';
     }
 
     // Day card (popover)
@@ -1414,10 +1462,28 @@
           '<span class="tc-code">' + esc(ev.level + ' ' + ev.no) + '</span><span class="tc-name">' + esc(ev.task) + '</span>' +
           (filterName || gsel.length === 1 ? '' : '<span class="tc-dept">' + esc(ev.dept) + '</span>') + '</button>';
       }).join('');
-      pop = '<aside class="tc-side"><div class="tc-side-in"><div class="tc-sec tc-day" aria-label="Tasks on ' + esc(label) + '">' +
-        '<div class="tc-pop-h"><div><b>' + chosen.length + (chosen.length === 1 ? ' task due' : ' tasks due') + '</b><span>' + esc(label) + '</span></div>' +
+      var dayIss = (issByDay[S.tkCalDay] || []).slice().sort(function (a, b) { return a.done - b.done || a.dept.localeCompare(b.dept); });
+      if (filterName) dayIss = dayIss.filter(function (x) { return x.dept === filterName; });
+      var iRows = dayIss.map(function (x) {
+        var st = x.done ? '<span class="tc-ist is-done">Resolved' + (x.res ? ' ' + esc(dShort(x.res)) : '') + '</span>' : x.commit < nowD ? '<span class="tc-ist is-late">Overdue</span>' : '<span class="tc-ist is-open">Pending</span>';
+        return '<button type="button" class="tc-issue' + (x.done ? ' is-done' : x.commit < nowD ? ' is-late' : '') + (S.tkCalFocusIssue === x.id ? ' is-focus' : '') + '" style="--c:' + tcColor(x.dept) + '" data-tc-issue="' + x.id + '" title="Open issue details">' +
+          '<span class="tc-iname">' + esc(x.matter) + '</span><span class="tc-imeta">' + esc(x.dept) + (x.no ? ' · No. ' + esc(x.no) : '') + ' · ' + esc(x.pri) + '</span></button>';
+      }).join('');
+      var bothN = chosen.length + (issByDay[S.tkCalDay] || []).length;
+      pop = '<aside class="tc-side"><div class="tc-side-in"><div class="tc-sec tc-day" aria-label="Tasks and issues on ' + esc(label) + '">' +
+        '<div class="tc-pop-h"><div><b>' + chosen.length + (chosen.length === 1 ? ' task' : ' tasks') + ' · ' + (issByDay[S.tkCalDay] || []).length + ((issByDay[S.tkCalDay] || []).length === 1 ? ' issue' : ' issues') + '</b><span>' + esc(label) + '</span></div>' +
         '<button type="button" class="tc-x" data-tc-close="1" aria-label="Back to month overview" title="Back to month overview">×</button></div>' +
-        (chosen.length ? '<div class="tc-tags">' + tags + '</div><div class="tc-list">' + rows + '</div>' : '<div class="tc-none">No tasks expected on this day.</div>') +
+        (function () {
+          var dIss = issByDay[S.tkCalDay] || [], dDone = chosen.filter(tcDone).length, iRes = dIss.filter(function (x) { return x.done; }).length;
+          var cdD = issueDate(S.tkCalDay), past = cdD && cdD < nowD;
+          return '<div class="tc-dsum"><div class="tc-dsum-t"><span>Tasks</span><b>' + chosen.length + '</b><em>' + (chosen.length ? dDone + ' completed' + (past && chosen.length - dDone ? ' · ' + (chosen.length - dDone) + ' overdue' : '') : 'none') + '</em></div>' +
+            '<div class="tc-dsum-i"><span>Issues</span><b>' + dIss.length + '</b><em>' + (dIss.length ? iRes + ' resolved · ' + (dIss.length - iRes) + ' pending' : 'none') + '</em></div></div>';
+        })() +
+        (bothN && tags ? '<div class="tc-tags">' + tags + '</div>' : '') +
+        '<div class="tc-grp-h"><i class="tc-gi tc-gi-t"></i>Tasks expected<em>' + shown.length + '</em></div>' +
+        (shown.length ? '<div class="tc-list">' + rows + '</div>' : '<div class="tc-none">No tasks expected on this day.</div>') +
+        '<div class="tc-grp-h"><i class="tc-gi tc-gi-i">!</i>Issue commitments<em>' + dayIss.length + '</em></div>' +
+        (dayIss.length ? '<div class="tc-list tc-ilist">' + iRows + '</div>' : '<div class="tc-none">No issue commitments on this day.</div>') +
         '</div></div></aside>';
     }
 
@@ -1425,14 +1491,21 @@
     var weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (n) { return '<div>' + n + '</div>'; }).join('');
     var monthN = {};
     events.forEach(function (ev) { if (ev.date.getFullYear() === month.getFullYear() && ev.date.getMonth() === month.getMonth()) monthN[ev.dept] = (monthN[ev.dept] || 0) + 1; });
-    var allDepts = [];
-    events.forEach(function (ev) { if (allDepts.indexOf(ev.dept) < 0) allDepts.push(ev.dept); });
     var hlName = S.tkCalHl || '';
-    var legend = allDepts.map(function (n) {
-      return '<button type="button" class="tc-dp' + (hlName === n ? ' is-on' : '') + (monthN[n] ? '' : ' is-zero') + '" style="--c:' + tcColor(n) + '" data-tc-hl="' + esc(n) + '" aria-pressed="' + (hlName === n) + '" title="Highlight ' + esc(n) + ' expected dates"><i></i>' + esc(n) + '<b>' + (monthN[n] || 0) + '</b></button>';
-    }).join('') + (hlName ? '<button type="button" class="tc-dp tc-dp-clear" data-tc-hl="">Clear</button>' : '');
+    var dMap = {}, dOrder = [], t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var inMon = function (d) { return d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth(); };
+    var addD = function (n) { var k = tcDeptKey(n); if (!k) return null; if (!dMap[k]) { dMap[k] = { name: n, t: 0, i: 0, od: 0 }; dOrder.push(k); } return dMap[k]; };
+    (S.tasks || []).forEach(function (d) { addD(d.name); });
+    events.forEach(function (ev) { var x = addD(ev.dept); if (!x) return; if (inMon(ev.date)) x.t++; if (ev.date < t0 && !tcDone(ev)) x.od++; });
+    (S.issues ? S.issues.list : []).forEach(function (q) { var x = addD(q.dept); if (!x || !q.commit) return; if (inMon(q.commit)) x.i++; if (!q.done && q.commit < t0) x.od++; });
+    var mName = month.toLocaleDateString(undefined, { month: 'long' });
+    var legend = dOrder.map(function (k) {
+      var x = dMap[k], n = x.name, on = hlName && tcDeptKey(hlName) === k, tot = x.t + x.i;
+      var tip = n + '\n' + mName + ': ' + x.t + (x.t === 1 ? ' task' : ' tasks') + ' · ' + x.i + (x.i === 1 ? ' issue' : ' issues') + (x.od ? '\n' + x.od + ' overdue' : '');
+      return '<button type="button" class="tc-dp' + (on ? ' is-on' : '') + (tot ? '' : ' is-zero') + '" style="--c:' + tcColor(n) + '" data-tc-hl="' + esc(n) + '" aria-pressed="' + !!on + '" title="' + esc(tip) + '"><i></i><span>' + esc(n.replace(/\s*\b(department|dept)\b\.?/ig, '').trim() || n) + '</span>' + (tot ? '<b>' + tot + '</b>' : '') + (x.od ? '<em class="tc-dp-od" aria-label="' + x.od + ' overdue">' + x.od + '</em>' : '') + '</button>';
+    }).join('') + (hlName ? '<button type="button" class="tc-dp tc-dp-clear" data-tc-hl="">Clear ×</button>' : '');
     var side;
-    if (S.tkCalPop && !(byDay[S.tkCalDay] || []).length) {
+    if (S.tkCalPop && !(byDay[S.tkCalDay] || []).length && !(issByDay[S.tkCalDay] || []).length) {
       var selD = issueDate(S.tkCalDay), keys = Object.keys(byDay).sort();
       var nextK = keys.filter(function (k) { return k > S.tkCalDay; })[0], prevK = keys.filter(function (k) { return k < S.tkCalDay; }).pop();
       var jump = function (k, word) {
@@ -1445,9 +1518,9 @@
       side = tcSide(events, month, now, hlName).replace('<div class="tc-side-in">', '<div class="tc-side-in">' + emptyCard);
     } else side = S.tkCalPop ? pop : tcSide(events, month, now, hlName);
     return '<div class="tc">' +
-      '<div class="tc-head"><div class="tc-title"><h3>' + esc(monthLabel) + '</h3><span>' + (hlName ? (monthN[hlName] || 0) + ' ' + esc(hlName) + ' tasks' : monthCount + (monthCount === 1 ? ' task' : ' tasks')) + ' expected this month</span></div>' +
-      (legend ? '<div class="tc-legend" role="group" aria-label="Highlight a department">' + legend + '</div>' : '') +
+      '<div class="tc-head"><div class="tc-title"><h3>' + esc(monthLabel) + '</h3><span>' + (hlName ? (monthN[hlName] || 0) + ' ' + esc(hlName) + ' tasks' : monthCount + (monthCount === 1 ? ' task' : ' tasks')) + ' expected this month' + (hlName && dMap[tcDeptKey(hlName)] ? ' · ' + dMap[tcDeptKey(hlName)].i + (dMap[tcDeptKey(hlName)].i === 1 ? ' issue commitment' : ' issue commitments') : '') + (!hlName && issCount ? ' · ' + issCount + (issCount === 1 ? ' issue commitment' : ' issue commitments') : '') + '</span></div>' +
       '<div class="tc-nav"><button type="button" data-tk-cal-shift="-1" aria-label="Previous month">‹</button><button type="button" class="tc-today" data-tk-cal-today="1">Today</button><button type="button" data-tk-cal-shift="1" aria-label="Next month">›</button></div></div>' +
+      (legend ? '<div class="tc-legend tc-legend2" style="--cols:' + Math.ceil((dOrder.length + (hlName ? 1 : 0)) / 2) + '" role="group" aria-label="Filter by department"><span class="tc-lg-l">Departments</span>' + legend + '</div>' : '') +
       '<div class="tc-body"><div class="tc-cal"><div class="tc-week">' + weekdays + '</div>' +
       '<div class="tc-grid">' + cells + '</div></div>' + side + '</div></div>';
   }
@@ -1461,51 +1534,92 @@
   function tcSide(events, month, now, hl) {
     var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), DAY = 864e5;
     var evs = hl ? events.filter(function (e) { return e.dept === hl; }) : events;
-    var inMonth = evs.filter(function (e) { return e.date.getFullYear() === month.getFullYear() && e.date.getMonth() === month.getMonth(); });
+    var inM = function (d) { return d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth(); };
+    var inMonth = evs.filter(function (e) { return inM(e.date); });
     var doneM = inMonth.filter(tcDone).length;
     var overdue = evs.filter(function (e) { return e.date < today && !tcDone(e); }).sort(function (a, b) { return a.date - b.date; });
     var soon = evs.filter(function (e) { var d = (e.date - today) / DAY; return d >= 0 && d < 14; });
-    var pct = inMonth.length ? Math.round(doneM / inMonth.length * 100) : 0;
     var short = function (d) { return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
     var payload = function (ev) { return [encodeURIComponent(ev.dept), ev.mi, ev.si == null ? '' : ev.si, ev.fi == null ? '' : ev.fi, ev.level].join('|'); };
-    var stat = function (n, label, cls) { return '<div class="tc-st ' + cls + '"><b>' + n + '</b><span>' + label + '</span></div>'; };
-    var html = '<aside class="tc-side"><div class="tc-side-in">' +
-      '<div class="tc-sec"><div class="tc-sec-h">' + esc(month.toLocaleDateString(undefined, { month: 'long' })) + (hl ? ' · ' + esc(hl) : '') + '</div>' +
-      '<div class="tc-stats">' + stat(inMonth.length, 'Expected', 'is-a') + stat(doneM, 'Completed', 'is-ok') + stat(overdue.length, 'Overdue', overdue.length ? 'is-bad' : 'is-a') + '</div>' +
-      '<div class="tc-prog"><i style="width:' + pct + '%"></i></div><div class="tc-prog-l">' + pct + '% of this month\'s expected tasks completed</div></div>';
-    // Overdue
-    html += '<div class="tc-sec"><div class="tc-sec-h">Overdue' + (overdue.length ? '<em class="is-bad">' + overdue.length + '</em>' : '') + '</div>';
-    html += overdue.length ? overdue.slice(0, 6).map(function (ev) {
+    var iss = (S.issues ? S.issues.list : []).filter(function (x) { return x.commit && (!hl || tcDeptKey(x.dept) === tcDeptKey(hl)); });
+    var iM = iss.filter(function (x) { return inM(x.commit); }), iMDone = iM.filter(function (x) { return x.done; }).length;
+    var iLateL = iss.filter(function (x) { return !x.done && x.commit < today; }).sort(function (a, b) { return a.commit - b.commit; });
+    var iSoon = iss.filter(function (x) { var d = (x.commit - today) / DAY; return !x.done && d >= 0 && d < 14; });
+    var ring = function (pct) { var c = 2 * Math.PI * 15, o = c * (1 - pct / 100); return '<svg class="tc-ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle class="tc-ring-v" cx="18" cy="18" r="15" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + o.toFixed(1) + '"/></svg><b class="tc-ring-n">' + pct + '<small>%</small></b>'; };
+    var tile = function (cls, label, total, pct, rows) {
+      return '<div class="tc-mt ' + cls + '"><div class="tc-mt-h"><span>' + label + '</span></div><div class="tc-mt-b"><div class="tc-mt-n">' + tcPad(total) + '</div><div class="tc-mt-r">' + ring(pct) + '</div></div>' +
+        '<div class="tc-mt-s">' + rows.map(function (r) { return '<span' + (r[2] ? ' class="' + r[2] + '"' : '') + '><b>' + r[0] + '</b>' + r[1] + '</span>'; }).join('') + '</div></div>';
+    };
+    var tPct = inMonth.length ? Math.round(doneM / inMonth.length * 100) : 0, iPct = iM.length ? Math.round(iMDone / iM.length * 100) : 0;
+    var html = '<aside class="tc-side tc-side2"><div class="tc-side-in">' +
+      '<div class="tc-sec"><div class="tc-sec-h">' + esc(month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })) + (hl ? ' · ' + esc(hl) : '') + '<em class="tc-sub">Month overview</em></div>' +
+      '<div class="tc-mts">' +
+      tile('tc-mt-t', 'Tasks', inMonth.length, tPct, [[doneM, 'Completed', 'is-ok'], [inMonth.length - doneM, 'Open', ''], [overdue.length, 'Overdue', overdue.length ? 'is-bad' : '']]) +
+      tile('tc-mt-i', 'Issues', iM.length, iPct, [[iMDone, 'Resolved', 'is-ok'], [iM.length - iMDone, 'Pending', ''], [iLateL.length, 'Overdue', iLateL.length ? 'is-bad' : '']]) +
+      '</div></div>';
+    if (hl) {
+      var mItems = inMonth.map(function (ev) { return { k: 't', d: ev.date, ev: ev }; }).concat(iM.map(function (x) { return { k: 'i', d: x.commit, x: x }; })).sort(function (a, b) { return a.d - b.d; });
+      html += '<div class="tc-sec tc-dl"><div class="tc-sec-h">' + esc(hl.replace(/\s*\b(department|dept)\b\.?/ig, '').trim() || hl) + ' · ' + esc(month.toLocaleDateString(undefined, { month: 'long' })) + '<em>' + mItems.length + '</em></div><div class="tc-sec-body">';
+      html += mItems.length ? mItems.map(function (it) {
+        var dk2 = tkCalendarDateKey(it.d), done = it.k === 't' ? tcDone(it.ev) : it.x.done, late = !done && it.d < today ? Math.round((today - it.d) / DAY) : 0;
+        var dB = '<span class="tc-dl-d" data-tc-open="' + dk2 + '" title="Open this day"><b>' + it.d.getDate() + '</b>' + esc(it.d.toLocaleDateString(undefined, { month: 'short' })) + '</span>';
+        var st = late ? '<em class="tc-dl-late">' + late + 'd late</em>' : done ? '<em class="tc-dl-ok" title="' + (it.k === 't' ? 'Completed' : 'Resolved') + '">✓</em>' : '';
+        if (it.k === 't') return '<div class="tc-dl-r' + (done ? ' is-done' : '') + '">' + dB + '<button type="button" class="tc-dl-x tc-at-t" data-tk-cal-task="' + payload(it.ev) + '" title="Open in Task Breakdown"><span class="tc-at-k">Task</span><span class="tc-dl-t"><b>' + esc(it.ev.level + ' ' + it.ev.no) + ' · ' + esc(it.ev.task) + '</b></span>' + st + '</button></div>';
+        return '<div class="tc-dl-r' + (done ? ' is-done' : '') + '">' + dB + '<button type="button" class="tc-dl-x tc-at-i" data-tc-issue="' + it.x.id + '" title="Open issue details"><span class="tc-at-k">Issue</span><span class="tc-dl-t"><b>' + esc(it.x.matter) + '</b><span>No. ' + esc(it.x.no || '') + ' · ' + esc(it.x.pri || '') + '</span></span>' + st + '</button></div>';
+      }).join('') : '<div class="tc-side-empty">No tasks or issues this month</div>';
+      html += '</div></div>';
+    }
+    // Needs attention: overdue tasks + overdue issues
+    var odAll = !!S.tcMoreOd, isAll = !!S.tcMoreIss;
+    var tRow = function (ev) {
       var late = Math.round((today - ev.date) / DAY);
-      return '<button type="button" class="tc-od" style="--c:' + tcColor(ev.dept) + '" data-tk-cal-task="' + payload(ev) + '" title="Open in Task Breakdown">' +
-        '<span class="tc-od-t"><b>' + esc(ev.level + ' ' + ev.no) + '</b> ' + esc(ev.task) + '</span>' +
-        '<span class="tc-od-m">' + esc(ev.dept) + ' · due ' + short(ev.date) + ' · <em>' + late + (late === 1 ? ' day' : ' days') + ' late</em></span></button>';
-    }).join('') + (overdue.length > 6 ? '<div class="tc-side-more">+' + (overdue.length - 6) + ' more overdue</div>' : '') : '<div class="tc-side-empty">Nothing overdue</div>';
-    html += '</div>';
-    // Next 14 days, by day
+      return '<button type="button" class="tc-at tc-at-t" style="--c:' + tcColor(ev.dept) + '" data-tk-cal-task="' + payload(ev) + '" title="Open in Task Breakdown">' +
+        '<span class="tc-at-k">Task</span><span class="tc-at-x"><b>' + esc(ev.level + ' ' + ev.no) + ' · ' + esc(ev.task) + '</b><span>' + esc(ev.dept) + ' · due ' + short(ev.date) + '</span></span><em>' + late + 'd late</em></button>';
+    };
+    var iRow = function (x) {
+      var dd = Math.round((today - x.commit) / DAY);
+      return '<button type="button" class="tc-at tc-at-i" style="--c:' + tcColor(x.dept) + '" data-tc-issue="' + x.id + '" title="Open issue details">' +
+        '<span class="tc-at-k">Issue</span><span class="tc-at-x"><b>' + esc(x.matter) + '</b><span>' + esc(x.dept) + (x.no ? ' · No. ' + esc(x.no) : '') + ' · commit ' + short(x.commit) + '</span></span><em>' + dd + 'd late</em></button>';
+    };
+    var attn = overdue.length + iLateL.length;
+    html += '<div class="tc-sec"><div class="tc-sec-h">Needs attention' + (attn ? '<em class="is-bad">' + attn + '</em>' : '') + '</div><div class="tc-sec-body">';
+    if (!attn) html += '<div class="tc-side-empty">Nothing overdue · all on track</div>';
+    else {
+      html += overdue.slice(0, odAll ? overdue.length : 3).map(tRow).join('') + (overdue.length > 3 ? '<button type="button" class="tc-side-more tc-more-btn" data-tc-more="od" aria-expanded="' + odAll + '">' + (odAll ? 'Show less' : '+' + (overdue.length - 3) + ' more tasks') + '</button>' : '');
+      html += iLateL.slice(0, isAll ? iLateL.length : 3).map(iRow).join('') + (iLateL.length > 3 ? '<button type="button" class="tc-side-more tc-more-btn" data-tc-more="iss" aria-expanded="' + isAll + '">' + (isAll ? 'Show less' : '+' + (iLateL.length - 3) + ' more issues') + '</button>' : '');
+    }
+    html += '</div></div>';
+    // Coming up: next 14 days, tasks + issues per date
     var days = {}, order = [];
-    soon.forEach(function (ev) { var k = tkCalendarDateKey(ev.date); if (!days[k]) { days[k] = { date: ev.date, n: 0, d: {} }; order.push(k); } days[k].n++; days[k].d[ev.dept] = (days[k].d[ev.dept] || 0) + 1; });
+    var add = function (d, kind) { var k = tkCalendarDateKey(d); if (!days[k]) { days[k] = { date: d, t: 0, i: 0 }; order.push(k); } days[k][kind]++; };
+    soon.forEach(function (ev) { add(ev.date, 't'); });
+    iSoon.forEach(function (x) { add(x.commit, 'i'); });
     order.sort();
-    html += '<div class="tc-sec"><div class="tc-sec-h">Next 14 days' + (soon.length ? '<em>' + soon.length + '</em>' : '') + '</div>';
-    html += order.length ? order.slice(0, 7).map(function (k) {
+    html += '<div class="tc-sec"><div class="tc-sec-h">Coming up<em class="tc-sub">next 14 days</em></div><div class="tc-sec-body">';
+    html += order.length ? '<div class="tc-tl">' + order.slice(0, 8).map(function (k) {
       var x = days[k], diff = Math.round((x.date - today) / DAY);
-      var when = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : x.date.toLocaleDateString(undefined, { weekday: 'short' });
-      return '<button type="button" class="tc-up" data-tc-open="' + k + '"><span class="tc-up-d"><b>' + x.date.getDate() + '</b>' + esc(x.date.toLocaleDateString(undefined, { month: 'short' })) + '</span>' +
-        '<span class="tc-up-m"><b>' + when + ' · ' + x.n + (x.n === 1 ? ' task' : ' tasks') + '</b><span>' + Object.keys(x.d).map(function (n) { return '<i style="--c:' + tcColor(n) + '">' + esc(n) + ' ' + x.d[n] + '</i>'; }).join('') + '</span></span></button>';
-    }).join('') : '<div class="tc-side-empty">No tasks expected in the next 14 days</div>';
-    html += '</div></div></aside>';
+      var when = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : 'In ' + diff + ' days';
+      return '<button type="button" class="tc-tl-r" data-tc-open="' + k + '"><span class="tc-tl-d"><b>' + x.date.getDate() + '</b>' + esc(x.date.toLocaleDateString(undefined, { month: 'short' })) + '</span>' +
+        '<span class="tc-tl-m"><b>' + esc(x.date.toLocaleDateString(undefined, { weekday: 'long' })) + '</b><span>' + when + '</span></span>' +
+        '<span class="tc-tl-c">' + (x.t ? '<i class="tc-pill-t">' + x.t + (x.t === 1 ? ' task' : ' tasks') + '</i>' : '') + (x.i ? '<i class="tc-pill-i">' + x.i + (x.i === 1 ? ' issue' : ' issues') + '</i>' : '') + '</span></button>';
+    }).join('') + '</div>' : '<div class="tc-side-empty">Nothing due in the next 14 days</div>';
+    html += '</div></div></div></aside>';
     return html;
   }
   function tcFit() {
     var grid = $('app').querySelector('.tc-grid');
     if (!grid) return;
     var rows = Math.round(grid.children.length / 7), top = grid.getBoundingClientRect().top + window.scrollY;
-    var foot = document.querySelector('.footer'), fh = foot ? foot.offsetHeight + 24 : 40;
-    var h = Math.floor((window.innerHeight - top - fh - 30 - (rows - 1) * 6) / rows);
+    var foot = document.querySelector('#dash .footer'), fh = foot && foot.offsetHeight ? foot.offsetHeight + 10 : 12;
+    var h = Math.floor((window.innerHeight - top - fh - 22 - (rows - 1) * 6) / rows);
     h = Math.max(78, Math.min(150, h));
     grid.style.gridAutoRows = h + 'px';
-    var over = document.documentElement.scrollHeight - window.innerHeight;
+    var dashEl = $('dash');                                                  // measure the dashboard's real bottom edge
+    var bottom = function () { return dashEl ? dashEl.getBoundingClientRect().bottom + window.scrollY : document.documentElement.scrollHeight; };
+    var over = bottom() - window.innerHeight;
     if (over > 0 && h > 78) grid.style.gridAutoRows = Math.max(78, h - Math.ceil(over / rows)) + 'px';
+    over = bottom() - window.innerHeight;                                     // second pass for rounding
+    if (over > 0 && h > 78) grid.style.gridAutoRows = Math.max(78, parseInt(grid.style.gridAutoRows, 10) - Math.ceil(over / rows)) + 'px';
   }
   window.addEventListener('resize', function () { if (S.tab === 'summary' && S.sumView === 'calendar') tcFit(); });
   function renderTaskCalendarPage() {
@@ -1513,10 +1627,33 @@
     $('app').innerHTML = viewSwitch() + '<section class="card tc-page">' + renderTaskCalendar(S.tasks || []) + '</section>';
     bindViewSwitch();
     tcFit();
+    var lgEl = $('app').querySelector('.tc-legend2');
+    if (lgEl) { var lgK = S.tcLgScroll || 0; lgEl.scrollLeft = lgK; lgEl.addEventListener('scroll', function () { S.tcLgScroll = lgEl.scrollLeft; }); lgEl.addEventListener('wheel', function (e) { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && lgEl.scrollWidth > lgEl.clientWidth) { e.preventDefault(); lgEl.scrollLeft += e.deltaY; } }, { passive: false }); }
+    if (S.tkCalFocusIssue !== undefined && S.tkCalFocusIssue !== null) {
+      var fEl = $('app').querySelector('.tc-issue.is-focus');
+      if (fEl) setTimeout(function () { fEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 120);
+      S.tkCalFocusIssue = null;
+    }
     var host = $('app');
     host.onkeydown = function (e) { if (e.key === 'Escape' && S.tkCalPop) { S.tkCalPop = false; renderTaskCalendarPage(); } };
     host.onclick = function (e) {
       if (e.target.closest('[data-tc-close]')) { S.tkCalPop = false; renderTaskCalendarPage(); return; }
+      var moreB = e.target.closest('[data-tc-more]');
+      if (moreB) {
+        var which = moreB.getAttribute('data-tc-more'), sideEl = $('app').querySelector('.tc-side-in'), keep = sideEl ? sideEl.scrollTop : 0;
+        if (which === 'od') S.tcMoreOd = !S.tcMoreOd; else S.tcMoreIss = !S.tcMoreIss;
+        renderTaskCalendarPage();
+        var sideNew = $('app').querySelector('.tc-side-in'); if (sideNew) sideNew.scrollTop = keep;
+        return;
+      }
+      var issB = e.target.closest('[data-tc-issue]');
+      if (issB) {
+        var iid = Number(issB.getAttribute('data-tc-issue')), ix = S.issues.list.filter(function (q) { return q.id === iid; })[0];
+        if (!ix) return;
+        S.tkCalPop = false; S.tab = 'issues'; render(true); window.scrollTo(0, 0);
+        openDeptPopup(ix.dept, iid);
+        return;
+      }
       var hlb = e.target.closest('[data-tc-hl]');
       if (hlb) { var hn = hlb.getAttribute('data-tc-hl'); S.tkCalHl = S.tkCalHl === hn ? '' : hn; S.tkCalPop = false; renderTaskCalendarPage(); return; }
       var filter = e.target.closest('[data-tk-cal-filter]');
@@ -1527,7 +1664,7 @@
       var task = e.target.closest('[data-tk-cal-task]');
       if (task) {
         var parts = task.getAttribute('data-tk-cal-task').split('|'), deptName = decodeURIComponent(parts[0]), mi = Number(parts[1]), si = parts[2] === '' ? null : Number(parts[2]), fi = parts[3] === '' ? null : Number(parts[3]), levelName = parts[4];
-        S.tkCalPop = false;
+        S.tkCalPop = false; S.tkHide = true;
         S.tkDept = deptName; S.tkMode = 'list'; S.tkFilter = ''; S.tkOpen = S.tkOpen || {}; S.tkOpen[deptName + '|' + mi] = true; if (si !== null) S.tkOpen[deptName + '|' + mi + '|' + si] = true; S.tkTargetFinal = levelName === 'Final' ? { dept: deptName, key: mi + '-' + si + '-' + fi } : null; S.tab = 'summary'; S.sumView = 'tasks'; render(true);
         requestAnimationFrame(function () { var selector = levelName === 'Final' ? '[data-tk-final="' + mi + '-' + si + '-' + fi + '"]' : '[data-tk-key]', nodes = $('app').querySelectorAll(selector), target = null; if (levelName === 'Final') target = nodes[0]; else { var wanted = deptName + '|' + mi + (levelName === 'Sub' ? '|' + si : ''); Array.prototype.some.call(nodes, function (r) { if (r.getAttribute('data-tk-key') === wanted) { target = r; return true; } return false; }); } if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.focus({ preventScroll: true }); } });
         return;
@@ -1688,6 +1825,7 @@
       '<section class="card tk-body">' + head +
       '<div class="tk-tools"><label class="tk-switch"><input type="checkbox" data-tk-dates="1"' + (!S.tkDates ? '' : ' checked') + '> Show Date &amp; Week No</label><span class="tk-gap"></span><button type="button" class="btn" data-tk-all="1">Expand all</button><button type="button" class="btn" data-tk-all="0">Collapse all</button></div>' +
       (!d.mains.length ? '<div class="card state tk-empty">No tasks entered yet for this department.</div>' : table) + '</section></div>');
+    if (S.tkTargetFinal && $('app').querySelector('.tk-link-target')) { clearTimeout(S.tkHlTimer); S.tkHlTimer = setTimeout(function () { S.tkTargetFinal = null; var hr = $('app').querySelector('.tk-link-target'); if (hr) { hr.classList.add('tk-link-fade'); setTimeout(function () { hr.classList.remove('tk-link-target', 'tk-link-fade'); }, 600); } }, 5000); }
     bindViewSwitch();
     if (S.tkMode === 'map' || S.tkMode === 'table') renderTaskMap($('tm-host'));
     var box = $('app').querySelector('.tk');
@@ -2027,8 +2165,8 @@
 
   /* ================= Master Issue Log: the "All Issues" tab (written by IssueSync.gs) ================= */
   var DAY = 864e5;
-  function issueDate(s) {                                   // "15-May-2026", "2026-05-15", "15/08/2026" -> Date
-    s = String(s || '').trim();
+  function issueDate(s) {                                   // "15-May-2026", "2026-05-15", "15/08/2026", "17th Dec 2026" -> Date
+    s = String(s || '').trim().replace(/^(\d{1,2})(st|nd|rd|th)\b/i, '$1');
     var m;
     if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) return new Date(+m[1], +m[2] - 1, +m[3]);
     if ((m = /^(\d{1,2})[\s\-\/.]([A-Za-z]{3})[A-Za-z]*[\s\-\/.,]+(\d{2,4})$/.exec(s))) {
@@ -2060,18 +2198,21 @@
       pri: col('priority'), asg: col('assigned to'), imoC: col('imo comment'), imoR: col('imo remark'), jira: col('jira ticket'), commit: col('commitment date'),
       res: col('resolved date'), finalTask: col('final task number'), yaluC: col('yalu comment'), last: col('last update date'), yaluR: col('yalu remark'), status: col('status') };
     var g = function (row, k) { return C[k] < 0 ? '' : String(row[C[k]] === undefined || row[C[k]] === null ? '' : row[C[k]]).trim(); };
+    var actCols = []; H.forEach(function (h, i) { if (h === 'actual resolved date') actCols.push(i); });
+    var actRes = function (row) { for (var j = 0; j < actCols.length; j++) { var v = row[actCols[j]]; if (v !== undefined && v !== null && String(v).trim()) return String(v).trim(); } return ''; };
     var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     var list = [];
     t.slice(1).forEach(function (row, i) {
       var matter = g(row, 'matter');
       if (!matter || !g(row, 'dept')) return;
-      var rep = issueDate(g(row, 'rep')), res = issueDate(g(row, 'res')), commit = issueDate(g(row, 'commit'));
-      var done = /resolv|done|closed/i.test(g(row, 'status')) || !!res;
+      var rep = issueDate(g(row, 'rep')), act = issueDate(actRes(row)), isDone = function (v) { return /^\s*done\s*\.?\s*$/i.test(v || ''); }, bothDone = isDone(g(row, 'imoC')) && isDone(g(row, 'yaluC')),
+          res = bothDone ? (act || issueDate(g(row, 'res'))) : act, commit = issueDate(g(row, 'commit'));
+      var done = bothDone || !!act;                    // 1) Imo + Yalu both "Done" → resolved (Resolved Date)  2) else needs Actual Resolved Date
       list.push({
         id: i, dept: g(row, 'dept'), hod: g(row, 'hod'), no: g(row, 'no'), by: g(row, 'by'), matter: matter, asg: g(row, 'asg'),
         pri: g(row, 'pri') || '–', imoC: g(row, 'imoC'), imoR: g(row, 'imoR'), jira: g(row, 'jira'), yaluC: g(row, 'yaluC'), yaluR: g(row, 'yaluR'),
         lastTxt: g(row, 'last'), last: issueDate(g(row, 'last')), rep: rep, res: res, commit: commit, finalTask: g(row, 'finalTask'), done: done,
-        days: rep ? dayDiff(rep, done ? (res || today) : today) : null,          // resolved: days taken · pending: days open
+        days: rep && (!done || res) ? dayDiff(rep, done ? res : today) : null,          // resolved: days taken · pending: days open
         overdue: !done && !!commit && commit < today
       });
     });
@@ -2413,7 +2554,7 @@
   function openFinalTask(deptName, finalNo) {
     var target = findFinalTask(deptName, finalNo);
     if (!target) return;
-    S.tab = 'summary'; S.sumView = 'tasks'; S.tkDept = target.dept; S.tkMode = 'list'; S.tkFilter = ''; S.tkHide = false;
+    S.tab = 'summary'; S.sumView = 'tasks'; S.tkDept = target.dept; S.tkMode = 'list'; S.tkFilter = ''; S.tkHide = true;
     S.tkTargetFinal = { dept: target.dept, key: target.key };
     S.tkOpen = S.tkOpen || {};
     S.tkOpen[target.dept + '|' + target.mi] = true;
@@ -2427,8 +2568,19 @@
     });
   }
 
-  /* Popup with one department's issues: red line = pending, green line = resolved. */
-  function openDeptPopup(name) {
+  /* Commitment cell: date + where it stands (in N days / N days late / on time / late). */
+  function commitCell(x) {
+    if (!x.commit) return '<span class="il-mute">–</span>';
+    var today = S.issues.today, d = Math.round((x.commit - today) / DAY), tag;
+    if (x.done) tag = x.res ? (x.res <= x.commit ? '<em class="cm-ok">On time</em>' : '<em class="cm-bad">' + Math.round((x.res - x.commit) / DAY) + 'd late</em>') : '<em class="cm-ok">Resolved</em>';
+    else tag = d < 0 ? '<em class="cm-bad">' + (-d) + (d === -1 ? ' day' : ' days') + ' late</em>' : d === 0 ? '<em class="cm-warn">Due today</em>' : '<em class="cm-soon">In ' + d + (d === 1 ? ' day' : ' days') + '</em>';
+    return '<button type="button" class="cm-link" data-il-cal="' + tkCalendarDateKey(x.commit) + '" data-il-cal-id="' + x.id + '" title="Show this date in the Task Calendar">' +
+      '<b>' + dShort(x.commit) + '</b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>' + tag;
+  }
+
+  /* Popup with one department's issues: red line = pending, green line = resolved.
+     focusId: scroll to and highlight that issue (used from the Task Calendar). */
+  function openDeptPopup(name, focusId) {
     var xs = S.issues.list.filter(function (x) { return x.dept === name; });
     if (!xs.length) return;
     var open = xs.filter(function (x) { return !x.done; }), done = xs.length - open.length;
@@ -2438,22 +2590,24 @@
     var row = function (x, i) {
       var task = findFinalTask(x.dept, x.finalTask);
       var when = x.done
-        ? '<b class="il-green">Resolved ' + dShort(x.res) + '</b>' + (x.days !== null ? '<small>' + x.days + ' days to resolve</small>' : '')
-        : (x.days !== null ? '<b class="il-age-t ' + ageCls(x.days) + '">Open ' + x.days + ' days</b>' : '<b class="il-mute">No reported date</b>') +
-          (x.commit ? '<small' + (x.overdue ? ' class="il-red"' : '') + '>Commit ' + dShort(x.commit) + '</small>' : '');
+        ? '<b class="il-green">Resolved' + (x.res ? ' ' + dShort(x.res) : '') + '</b>' + (x.res ? (x.days !== null ? '<small>' + x.days + (x.days === 1 ? ' day' : ' days') + ' to resolve</small>' : '') : '<small class="il-mute">Resolved date not entered</small>')
+        : (x.days !== null ? '<b class="il-age-t ' + ageCls(x.days) + '">Open ' + x.days + ' days</b>' : '<b class="il-mute">No reported date</b>');
       return '<div class="il-dpr ' + (x.done ? 'is-done' : 'is-open') + '" role="group">' +
         '<span class="il-dpr-no" title="Sheet No. ' + esc(x.no || '–') + '">' + (i + 1) + '</span>' +
-        '<span class="il-dpr-m"><button type="button" class="il-dpr-issue" data-il-card="' + x.id + '">' + esc(x.matter) + '</button>' + (x.yaluC ? '<small>Vendor: ' + esc(x.yaluC) + '</small>' : '') + '</span>' +
+        '<span class="il-dpr-m"><button type="button" class="il-dpr-issue" data-il-card="' + x.id + '">' + esc(x.matter) + '</button></span>' +
+        '<span class="il-dpr-cm il-dpr-y"' + (x.yaluC ? ' title="' + esc(x.yaluC) + '"' : '') + '>' + (x.yaluC ? esc(x.yaluC) : '<span class="il-mute">–</span>') + '</span>' +
+        '<span class="il-dpr-cm il-dpr-i"' + (x.imoC ? ' title="' + esc(x.imoC) + '"' : '') + '>' + (x.imoC ? esc(x.imoC) : '<span class="il-mute">–</span>') + '</span>' +
         '<span class="il-dpr-p">' + priTag(x.pri) + '</span>' +
         '<span class="il-dpr-r">' + (x.rep ? dShort(x.rep) : '<span class="il-mute">–</span>') + (x.by ? '<small>' + esc(x.by) + '</small>' : '') + '</span>' +
         '<span class="il-dpr-w">' + when + '</span>' +
+        '<span class="il-dpr-c">' + commitCell(x) + '</span>' +
         '<span class="il-dpr-s">' + stTag(x) + '</span>' +
         '<span class="il-dpr-final">' + (task ? '<button type="button" class="il-final-task" data-il-final-task="' + esc(x.finalTask) + '" data-il-final-dept="' + esc(x.dept) + '" aria-label="Open final task ' + esc(x.finalTask) + ' in Task Breakdown">' + esc(x.finalTask) + '</button>' : x.finalTask ? '<span class="il-mute" title="No matching final task in Task Breakdown">' + esc(x.finalTask) + '</span>' : '<span class="il-mute">–</span>') + '</span></div>';
     };
     var box = document.createElement('div');
     box.className = 'il-modal';
     box.innerHTML = '<div class="il-shade" data-il-mclose="1"></div>' +
-      '<section class="il-dialog" role="dialog" aria-modal="true" aria-label="' + esc(name) + ' issues">' +
+      '<section class="il-dialog il-dialog-wide" role="dialog" aria-modal="true" aria-label="' + esc(name) + ' issues">' +
         '<header class="il-dh"><div class="il-dh-l"><span class="il-eye">Department issues</span><h3>' + esc(name) + '</h3>' + (hod ? '<p>HOD · ' + esc(hod) + '</p>' : '') + '</div>' +
           '<div class="il-dh-s"><div><b>' + xs.length + '</b><span>Total</span></div><div class="o"><b>' + open.length + '</b><span>Pending</span></div>' +
           '<div class="d"><b>' + done + '</b><span>Resolved</span></div><div class="l"><b>' + late + '</b><span>Overdue</span></div>' +
@@ -2465,13 +2619,19 @@
             '<button type="button" class="il-tab il-tab-open" data-il-mview="open" aria-pressed="false">Pending<b>' + open.length + '</b></button>' +
             '<button type="button" class="il-tab il-tab-done" data-il-mview="done" aria-pressed="false">Resolved<b>' + done + '</b></button></div>' +
           '<div class="il-legend"><span><i class="il-dot il-dot-o"></i>Pending</span><span><i class="il-dot il-dot-d"></i>Resolved</span></div></div>' +
-         '<div class="il-dl-head"><span>#</span><span>Issue</span><span>Priority</span><span>Reported</span><span>Timeline</span><span>Status</span><span>Final Task</span></div>' +
+         '<div class="il-dl-head"><span>#</span><span>Issue</span><span class="il-h-y">Yalu comment</span><span class="il-h-i">Imo comment</span><span>Priority</span><span>Reported</span><span>Timeline</span><span>Commitment</span><span>Status</span><span>Final Task</span></div>' +
         '<div class="il-dlist2" id="il-dlist2"></div></section>';
     var fill = function () {
       var list = xs.filter(function (x) { return view === 'all' || (view === 'open' ? !x.done : x.done); }).sort(issueOrder);
       box.querySelector('#il-dlist2').innerHTML = list.length ? list.map(row).join('') : '<div class="il-kempty">No issues here.</div>';
     };
     fill();
+    if (focusId !== undefined && focusId !== null) setTimeout(function () {
+      var b = box.querySelector('[data-il-card="' + focusId + '"]'), r = b && b.closest('.il-dpr');
+      if (!r) return;
+      r.classList.add('is-focus');
+      r.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 260);
     document.body.appendChild(box);
     document.body.style.overflow = 'hidden';
     requestAnimationFrame(function () { box.classList.add('on'); });
@@ -2488,6 +2648,17 @@
         view = v.getAttribute('data-il-mview');
         box.querySelectorAll('[data-il-mview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === v)); });
         fill(); return;
+      }
+      var calLink = e.target.closest('[data-il-cal]');
+      if (calLink) {
+        e.preventDefault(); e.stopPropagation();
+        var ck = calLink.getAttribute('data-il-cal'), cd = issueDate(ck);
+        close();
+        S.tab = 'summary'; S.sumView = 'calendar';
+        S.tkCalMonth = new Date(cd.getFullYear(), cd.getMonth(), 1); S.tkCalDay = ck; S.tkCalPop = true; S.tkCalDeptFilter = ''; S.tkCalHl = '';
+        S.tkCalFocusIssue = Number(calLink.getAttribute('data-il-cal-id'));
+        render(true); window.scrollTo(0, 0);
+        return;
       }
       var taskLink = e.target.closest('[data-il-final-task]');
       if (taskLink) {
@@ -2602,8 +2773,131 @@
   }
 
   var enterTimer;
+  // ===== Notifications bell: overdue / today / next 7 days (tasks + issue commitments) =====
+  function bellItems() {
+    var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), DAYMS = 864e5, out = [];
+    try {
+      tkCalendarEvents(S.tasks || []).forEach(function (ev) {
+        if (tcDone(ev)) return;
+        var d = Math.round((ev.date - today) / DAYMS);
+        if (d <= 7) out.push({ k: 't', d: d, date: ev.date, title: ev.level + ' ' + ev.no + ' · ' + ev.task, dept: ev.dept });
+      });
+    } catch (e) {}
+    (S.issues ? S.issues.list : []).forEach(function (x) {
+      if (x.done || !x.commit) return;
+      var d = Math.round((x.commit - today) / DAYMS);
+      if (d <= 7) out.push({ k: 'i', d: d, date: x.commit, title: x.matter, dept: x.dept, id: x.id, no: x.no });
+    });
+    out.sort(function (a, b) { return a.date - b.date; });
+    return out;
+  }
+  function bellKey(it) { return it.k + ':' + (it.id != null ? it.id : it.title) + '@' + tkCalendarDateKey(it.date); }
+  var BELL_SNOOZE = 30 * 60 * 1000;   // cleared notifications come back after 30 minutes
+  function bellClearedMap() {
+    var m = {}, now = Date.now(), v;
+    try { v = JSON.parse(localStorage.getItem('erp.bellCleared') || '{}'); } catch (e) { v = {}; }
+    if (Array.isArray(v)) v = {};      // old format (cleared forever) → reset
+    Object.keys(v).forEach(function (k) { if (now - v[k] < BELL_SNOOZE) m[k] = v[k]; });
+    return m;
+  }
+  function bellCleared() { return Object.keys(bellClearedMap()); }
+  function bellSetCleared(keys) {
+    var m = bellClearedMap(), now = Date.now(), out = {};
+    keys.forEach(function (k) { out[k] = m[k] || now; });
+    try { localStorage.setItem('erp.bellCleared', JSON.stringify(out)); } catch (e) {}
+  }
+  function bellNextBack() { var m = bellClearedMap(), t = null; Object.keys(m).forEach(function (k) { var b = m[k] + BELL_SNOOZE; if (t == null || b < t) t = b; }); return t; }
+  function bellActive() { var c = bellCleared(); return bellItems().filter(function (it) { return c.indexOf(bellKey(it)) < 0; }); }
+  function bellSig(items) { return items.map(function (it) { return it.k + (it.id != null ? it.id : it.title) + '@' + it.d; }).join('|'); }
+  function updateBell() {
+    var b = $('bell'); if (!b) return;
+    var items = bellActive(), od = items.filter(function (it) { return it.d < 0; }).length;
+    var seen = false; try { seen = localStorage.getItem('erp.bellSeen') === bellSig(items); } catch (e) {}
+    var badge = b.querySelector('.bell-n');
+    badge.textContent = items.length > 99 ? '99+' : items.length;
+    badge.hidden = !items.length;
+    b.classList.toggle('has-od', od > 0);
+    b.classList.toggle('is-seen', seen);
+    b.title = items.length ? items.length + ' upcoming or overdue · ' + od + ' overdue' : 'No upcoming tasks or issues';
+    if ($('bell-pop') && !$('bell-pop').hidden) renderBellPop();
+  }
+  // small snapshot of the headline figures for the welcome screen (shown before the dashboard opens)
+  function saveSnap() {
+    try {
+      var sm = window.ERP && window.ERP.summary && window.ERP.summary(); if (!sm) return;
+      var open = S.issues ? S.issues.list.filter(function (x) { return !x.done; }).length : null;
+      var due = bellItems(), od = due.filter(function (it) { return it.d < 0; }).length;
+      var m = S.model, ov = m.depts.map(function (n, i) { var td = S.tasks && S.tasks[i]; if (!td) return null; var p = numOf(td.progress); if (!isNum(p)) { var af = [numOf(td.a), numOf(td.f), numOf(td.u)].filter(isNum); p = af.length ? af.reduce(function (x, y) { return x + y; }, 0) / af.length : null; } return p; }).filter(isNum), g = ov.length ? Math.round(ov.reduce(function (a, b) { return a + b; }, 0) / ov.length) : sm.overall;   // same figure as the Overall Progress gauge
+      localStorage.setItem('erp.snap', JSON.stringify({ o: g, a: sm.avail, f: sm.func, u: sm.inUse, d: sm.depts, w: sm.week, i: open, n: due.length - od, od: od, t: Date.now() }));
+    } catch (e) {}
+  }
+  function renderBellPop() {
+    var p = $('bell-pop'), all = bellItems(), items = bellActive(), cleared = all.length - items.length, tab = S.bellTab || 'all';
+    var short = function (n) { return String(n || '').replace(/\s*\b(department|dept)\b\.?/ig, '').trim() || n; };
+    var od = items.filter(function (it) { return it.d < 0; }), up = items.filter(function (it) { return it.d >= 0; });
+    var list = tab === 'od' ? od : tab === 'up' ? up : items;
+    var row = function (it) {
+      var when = it.d < 0 ? '<em class="bl-late">' + (-it.d) + 'd late</em>' : it.d === 0 ? '<em class="bl-today">Today</em>' : '<em class="bl-soon">' + (it.d === 1 ? 'Tomorrow' : 'In ' + it.d + 'd') + '</em>';
+      return '<div class="bl-row bl-' + it.k + (it.d < 0 ? ' is-od' : '') + '"><button type="button" class="bl-go" data-bl-k="' + it.k + '" data-bl-id="' + (it.id != null ? it.id : '') + '" data-bl-day="' + tkCalendarDateKey(it.date) + '" data-bl-dept="' + esc(it.dept) + '" title="' + esc(it.title) + '">' +
+        '<b>' + esc(it.title) + '</b><span class="bl-m">' + (it.k === 't' ? 'Task' : 'Issue') + ' · ' + esc(short(it.dept)) + (it.no ? ' · No. ' + esc(it.no) : '') + ' · ' + it.date.getDate() + ' ' + MONTHS[it.date.getMonth()] + '</span></button>' +
+        when + '<button type="button" class="bl-x" data-bl-x="' + esc(bellKey(it)) + '" aria-label="Clear this notification" title="Clear">×</button></div>';
+    };
+    var tabB = function (id, label, n) { return '<button type="button" class="bl-tab' + (tab === id ? ' is-on' : '') + '" data-bl-tab="' + id + '">' + label + (n ? '<i>' + n + '</i>' : '') + '</button>'; };
+    p.innerHTML = '<div class="bl-h"><div><b>Notifications</b><span>' + (items.length ? items.length + ' active' : 'All clear') + (cleared ? ' · ' + cleared + ' cleared · back in ' + Math.max(1, Math.ceil((bellNextBack() - Date.now()) / 60000)) + ' min' : '') + '</span></div>' +
+      (items.length ? '<button type="button" class="bl-clear" data-bl-clear="1">Clear all</button>' : cleared ? '<button type="button" class="bl-clear" data-bl-restore="1">Undo clear</button>' : '') + '</div>' +
+      (items.length ? '<div class="bl-tabs">' + tabB('all', 'All', items.length) + tabB('od', 'Overdue', od.length) + tabB('up', 'Upcoming', up.length) + '</div>' : '') +
+      '<div class="bl-body">' + (list.length ? list.map(row).join('') : '<div class="bl-empty">' + (items.length ? 'Nothing here' : '✓ You\'re all caught up' + (cleared ? '<small>Cleared items return in ' + Math.max(1, Math.ceil((bellNextBack() - Date.now()) / 60000)) + ' min</small>' : '')) + '</div>') + '</div>' +
+      '<button type="button" class="bl-all" data-bl-cal="1">Open Task Calendar →</button>';
+  }
+  function toggleBell(open) {
+    var p = $('bell-pop'), b = $('bell'); if (!p || !b) return;
+    var on = open == null ? p.hidden : open;
+    if (on) {
+      renderBellPop(); updateBell();
+      var r = b.getBoundingClientRect();
+      p.style.top = Math.round(r.bottom + 8) + 'px';
+      p.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+      p.hidden = false; b.setAttribute('aria-expanded', 'true'); document.body.classList.add('bell-open');
+      try { localStorage.setItem('erp.bellSeen', bellSig(bellActive())); } catch (e) {}
+      b.classList.add('is-seen');
+    } else { p.hidden = true; b.setAttribute('aria-expanded', 'false'); document.body.classList.remove('bell-open'); }
+  }
+  (function initBell() {
+    var b = $('bell'); if (!b) return;
+    var p = document.createElement('div'); p.id = 'bell-pop'; p.className = 'bell-pop'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Notifications');
+    document.body.appendChild(p);
+    var veil = document.createElement('div'); veil.className = 'bell-veil'; veil.setAttribute('aria-hidden', 'true'); document.body.appendChild(veil);
+    b.addEventListener('click', function (e) { e.stopPropagation(); toggleBell(); });
+    document.addEventListener('click', function (e) { if (!p.hidden && e.target.isConnected && !p.contains(e.target) && !b.contains(e.target)) toggleBell(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !p.hidden) toggleBell(false); });
+    window.addEventListener('resize', function () { if (!p.hidden) toggleBell(true); });
+    setInterval(function () { if (S.model) updateBell(); }, 60000);   // bring snoozed notifications back on time
+    p.addEventListener('click', function (e) {
+      if (!S.model) return;
+      var tb = e.target.closest('[data-bl-tab]');
+      if (tb) { S.bellTab = tb.getAttribute('data-bl-tab'); renderBellPop(); return; }
+      if (e.target.closest('[data-bl-clear]')) { bellSetCleared(bellCleared().concat(bellActive().map(bellKey))); S.bellTab = 'all'; updateBell(); renderBellPop(); return; }
+      if (e.target.closest('[data-bl-restore]')) { bellSetCleared([]); updateBell(); renderBellPop(); return; }
+      var xb = e.target.closest('[data-bl-x]');
+      if (xb) { var cl = bellCleared(); cl.push(xb.getAttribute('data-bl-x')); bellSetCleared(cl); updateBell(); renderBellPop(); return; }
+      var all = e.target.closest('[data-bl-cal]');
+      if (all) { toggleBell(false); S.tab = 'summary'; S.sumView = 'calendar'; S.tkCalPop = false; S.tkCalMonth = null; render(true); window.scrollTo(0, 0); return; }
+      var r = e.target.closest('.bl-go'); if (!r) return;
+      toggleBell(false);
+      if (r.getAttribute('data-bl-k') === 'i') {
+        var iid = Number(r.getAttribute('data-bl-id'));
+        S.tab = 'issues'; render(true); window.scrollTo(0, 0); openDeptPopup(r.getAttribute('data-bl-dept'), iid); return;
+      }
+      var k = r.getAttribute('data-bl-day'), kd = issueDate(k);
+      S.tab = 'summary'; S.sumView = 'calendar'; S.tkCalHl = ''; S.tkCalDay = k; S.tkCalDeptFilter = ''; S.tkCalPop = true;
+      if (kd) S.tkCalMonth = new Date(kd.getFullYear(), kd.getMonth(), 1);
+      render(true); window.scrollTo(0, 0);
+    });
+  })();
+
   function render(animate) {
     var m = S.model;
+    updateBell();
     $('app').classList.toggle('enter', !!animate);
     clearTimeout(enterTimer);
     if (animate) enterTimer = setTimeout(function () { $('app').classList.remove('enter'); }, 1800);
@@ -2687,6 +2981,7 @@
     S.model = build(data);
     S.tasks = orderLike(taskModel(data), S.model.depts);
     S.issues = issueModel(data);
+    addMasterIssueSeries();
     if (!S.picked || S.sel >= S.model.weeks.length) S.sel = S.model.latest;   // follow the newest week unless the viewer chose one
     $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     var sig = JSON.stringify(data.tabs);     // animate only on first load or when the sheet actually changed
@@ -2698,7 +2993,9 @@
   /* ---------- theme ---------- */
   function setTheme(t, save) {
     document.documentElement.setAttribute('data-theme', t);
-    $('theme').textContent = t === 'dark' ? '◐ Light' : '◐ Dark';
+    $('theme').innerHTML = t === 'dark'
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><span>Light</span>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg><span>Dark</span>';
     if (save) { try { localStorage.setItem('erp-theme', t); } catch (e) {} }
   }
   (function () {
@@ -2827,7 +3124,7 @@
     var v = b.getAttribute('data-sv');
     if (S.tab === 'summary' && v === (S.sumView === 'tasks' ? 'tasks' : S.sumView === 'calendar' ? 'calendar' : 'overview')) return;
     S.tab = 'summary'; S.sumView = v;
-    if (v === 'tasks') tkSeen(true);
+    if (v === 'tasks') { tkSeen(true); S.tkHide = true; }
     render(true);
     window.scrollTo(0, 0);
   });
